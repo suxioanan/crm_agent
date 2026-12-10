@@ -1,0 +1,2294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>商机链路细解 · 原始事实组装 / 解析层 / 商机分析</title>
+<style>
+:root{
+  color-scheme:light;
+  --paper:#EFF3F0;
+  --surface:#FBFCFB;
+  --surface-2:#F4F7F5;
+  --ink:#14211E;
+  --muted:#5F6E69;
+  --faint:#8A9792;
+  --line:#CBD7D1;
+  --line-strong:#A6B6AF;
+  --teal:#0E6B5B;
+  --teal-soft:#E1EEEA;
+  --amber:#A35A17;
+  --amber-soft:#F6E7D7;
+  --violet:#5A4A86;
+  --violet-soft:#ECE8F4;
+  --serif:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,"Songti SC","STSong","Noto Serif CJK SC",serif;
+  --sans:"Avenir Next","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono","Courier New",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;color:var(--ink);font-family:var(--sans);font-size:15.5px;line-height:1.72;overflow-x:hidden;
+  background-color:var(--paper);
+  background-image:linear-gradient(rgba(20,33,30,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(20,33,30,.035) 1px,transparent 1px);
+  background-size:34px 34px;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--teal);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1180px;margin:0 auto;padding:0 26px}
+.progress{position:fixed;left:0;top:0;width:100%;height:2px;background:transparent;z-index:99}
+.progress b{display:block;height:100%;width:0;background:var(--teal);transition:width .08s linear}
+
+/* hero */
+.hero{border-bottom:1px solid var(--line-strong);background:linear-gradient(180deg,#E7F0EB 0%,rgba(239,243,240,0) 78%)}
+.hero .wrap{padding-top:42px;padding-bottom:30px}
+.kicker{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--teal);text-transform:uppercase}
+.kicker::before{content:"";width:26px;height:1px;background:var(--teal)}
+.hero h1{margin:14px 0 8px;font-family:var(--serif);font-size:clamp(34px,5vw,56px);line-height:1.1;font-weight:600;letter-spacing:-.015em;max-width:22ch}
+.dek{margin:0;max-width:62ch;color:var(--muted);font-size:16px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.meta span{font-family:var(--mono);font-size:10.5px;color:var(--muted);border:1px solid var(--line);background:var(--surface);padding:4px 7px;border-radius:2px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:11.5px;color:var(--muted)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+
+/* sequence */
+.seq-block{margin-top:26px;border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:16px 16px 14px}
+.seq-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.seq-head h2{margin:0;font-family:var(--serif);font-size:20px;font-weight:600}
+.seq-head p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.btn{appearance:none;border:1px solid var(--line-strong);background:var(--surface);border-radius:3px;padding:7px 12px;font:12.5px var(--sans);cursor:pointer;transition:background .15s,border-color .15s}
+.btn:hover{border-color:var(--ink);background:#fff}
+.btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn.primary:hover{background:#20312D}
+.seq-actions{display:flex;align-items:center;gap:10px;flex:none}
+.skip{font-size:11.5px;color:var(--muted);text-decoration:none;border-bottom:1px dotted var(--line-strong);padding-bottom:1px}
+.skip:hover{color:var(--teal);border-bottom-color:var(--teal);text-decoration:none}
+.chain{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));list-style:none;margin:14px 0 0;padding:0;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:var(--surface)}
+.chain li{position:relative;border-right:1px solid var(--line);min-width:0}
+.chain li:last-child{border-right:0}
+.chain button{display:block;width:100%;height:100%;border:0;background:none;padding:11px 10px 10px;text-align:left;cursor:pointer;transition:background .18s,color .18s}
+.chain button:hover{background:var(--surface-2)}
+.chain button[aria-current="true"]{background:var(--c);color:#fff}
+.chain .n{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--c)}
+.chain button[aria-current="true"] .n{color:rgba(255,255,255,.75)}
+.chain .label{display:block;font-weight:600;font-size:13px;margin-top:3px}
+.chain .art{display:block;font-family:var(--mono);font-size:9.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chain button[aria-current="true"] .art{color:rgba(255,255,255,.72)}
+.seq-detail{margin-top:13px;border-top:1px solid var(--line);padding-top:12px}
+.sd-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sd-num{font-family:var(--mono);font-size:10.5px;color:var(--c);font-weight:700;letter-spacing:.08em}
+.sd-head h3{margin:0;font-family:var(--serif);font-size:18px;font-weight:600}
+.sd-art{font-family:var(--mono);font-size:10px;color:var(--muted);margin-left:auto;word-break:break-all}
+.sd-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px 20px;margin-top:9px}
+.sd-item span{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.07em;color:var(--faint);margin-bottom:2px}
+.sd-item p{margin:0;font-size:12.5px;line-height:1.56}
+.sd-item code{font-family:var(--mono);font-size:10.5px;background:var(--surface-2);border:1px solid var(--line);border-radius:2px;padding:1px 3px;word-break:break-word}
+
+/* layout */
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:46px;padding-top:28px;padding-bottom:80px;align-items:start}
+.sidebar{position:sticky;top:18px;max-height:calc(100vh - 36px);overflow:auto;padding-right:6px}
+.toc-title{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--faint);padding:0 8px 8px;text-transform:uppercase;border-bottom:1px solid var(--line);margin-bottom:8px}
+.toc ul{list-style:none;margin:0;padding:0}
+.toc ul ul{padding-left:10px}
+.toc li{margin:0}
+.toc a{display:block;padding:4px 8px 4px 10px;border-left:2px solid transparent;color:var(--muted);font-size:12px;line-height:1.45;text-decoration:none}
+.toc a:hover{color:var(--ink);background:var(--surface-2);text-decoration:none}
+.toc a.active{color:var(--teal);border-left-color:var(--teal);background:var(--teal-soft)}
+.toc ul ul a{font-size:11.5px;color:var(--faint)}
+.toc ul ul a.active{color:var(--teal)}
+.mobile-toc{display:none}
+
+/* document */
+.doc{max-width:78ch;min-width:0}
+.doc h1{display:none}
+.doc h2{font-family:var(--serif);font-size:27px;line-height:1.25;font-weight:600;margin:48px 0 12px;padding-top:18px;border-top:1px solid var(--line-strong);scroll-margin-top:18px}
+.doc h2:first-of-type{margin-top:0;padding-top:0;border-top:0}
+#content{scroll-margin-top:16px}
+.doc h3{font-family:var(--serif);font-size:20px;line-height:1.35;font-weight:600;margin:30px 0 8px;scroll-margin-top:18px}
+.doc h4{font-size:14.5px;line-height:1.4;font-weight:600;margin:22px 0 6px;color:var(--ink);scroll-margin-top:18px}
+.doc p{margin:0 0 11px}
+.doc ul,.doc ol{margin:0 0 13px;padding-left:23px}
+.doc li{margin:4px 0}
+.doc li > ul,.doc li > ol{margin:5px 0}
+.doc strong{font-weight:600}
+.doc code{font-family:var(--mono);font-size:11.5px;background:var(--surface-2);border:1px solid var(--line);border-radius:2px;padding:1px 4px;word-break:break-word}
+.doc pre{background:#F8FAF9;border:1px solid var(--line);border-left:3px solid var(--teal);border-radius:3px;padding:12px 14px;overflow-x:auto;margin:13px 0;font-size:11.5px;line-height:1.6}
+.doc pre code{background:none;border:0;padding:0;font-size:11.5px;word-break:normal}
+.doc hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+.doc table{border-collapse:collapse;width:100%;min-width:520px;font-size:12px}
+.table-wrap{overflow-x:auto;margin:13px 0;border:1px solid var(--line);border-radius:3px;background:var(--surface)}
+.doc th{background:var(--surface-2);text-align:left;font-weight:600;font-size:11px;letter-spacing:.02em;padding:7px 9px;border-bottom:1px solid var(--line-strong);white-space:nowrap}
+.doc td{padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.5}
+.doc tr:last-child td{border-bottom:0}
+.doc tbody tr:nth-child(even) td{background:#FAFBFA}
+.doc blockquote{margin:13px 0;padding:10px 14px;border-left:3px solid var(--amber);background:var(--amber-soft);border-radius:0 3px 3px 0;color:#6b3c0f}
+.doc blockquote p{margin:0}
+
+.to-top{position:fixed;right:20px;bottom:20px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line-strong);background:var(--surface);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s;font-size:15px;z-index:40}
+.to-top.show{opacity:1;pointer-events:auto}
+.to-top:hover{border-color:var(--ink)}
+
+@media (max-width:980px){
+  .layout{grid-template-columns:1fr;gap:18px;padding-top:18px}
+  .sidebar{display:none}
+  .mobile-toc{display:block;border:1px solid var(--line);background:var(--surface);border-radius:3px;padding:8px 12px;margin-bottom:18px}
+  .mobile-toc summary{cursor:pointer;font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--teal)}
+  .mobile-toc .toc{max-height:45vh;overflow:auto;margin-top:8px}
+  .doc{max-width:none}
+}
+@media (max-width:720px){
+  .wrap{padding:0 16px}
+  .hero .wrap{padding-top:28px}
+  .chain{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;grid-auto-columns:auto;overflow:visible}
+  .sd-grid{grid-template-columns:1fr 1fr;gap:7px 14px}
+  .sd-item p{font-size:12px}
+  .sd-art{margin-left:0;flex-basis:100%}
+}
+@media (max-width:480px){
+  .chain{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sd-grid{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
+@media print{
+  body{background:#fff}
+  .progress,.hero .seq-block,.sidebar,.mobile-toc,.to-top{display:none!important}
+  .layout{display:block;max-width:none;padding:0}
+  .doc{max-width:none}
+  .doc h2,.doc h3{break-after:avoid}
+  .doc pre,.table-wrap,.doc tr{break-inside:avoid}
+  .doc a{color:inherit;text-decoration:none}
+}
+</style>
+</head>
+<body>
+<div class="progress" aria-hidden="true"><b id="progressBar"></b></div>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="kicker">SYD-EOS / 商机链路</div>
+    <h1>商机链路细解</h1>
+    <p class="dek">原始事实组装 · 解析层 · 商机分析。从一条微信，到一条有证据的商机判断。</p>
+    <div class="meta">
+      <span>2026-12-10</span>
+      <span>100 环境表结构</span>
+      <span>8 章 · 40+ 小节</span>
+      <span>已按源码校对</span>
+    </div>
+    <div class="legend">
+      <span><i style="background:#0E6B5B"></i>来源事实 / 坐标</span>
+      <span><i style="background:#A35A17"></i>材料解析 / 模型推断</span>
+      <span><i style="background:#5A4A86"></i>正式业务 / 记忆</span>
+    </div>
+
+    <div class="seq-block">
+      <div class="seq-head">
+        <div>
+          <h2>六步坐标链</h2>
+          <p>点一步看输入、转换、输出和连接键；也可以播放。</p>
+        </div>
+        <div class="seq-actions">
+          <a class="skip" href="#content">跳到正文 ↓</a>
+          <button class="btn primary" id="playBtn" type="button">播放</button>
+        </div>
+      </div>
+      <ol class="chain" id="chain"></ol>
+      <div class="seq-detail" id="seqDetail" aria-live="polite"></div>
+    </div>
+  </div>
+</header>
+
+<div class="layout wrap">
+  <aside class="sidebar">
+    <div class="toc-title">目录</div>
+    <nav class="toc" aria-label="目录"><ul>
+<li><a href="#0-先给结论">0. 先给结论</a></li>
+<li><a href="#1-原始事实层从源表到可读事件">1. 原始事实层：从源表到可读事件</a>
+<ul>
+<li><a href="#11-三层结构">1.1 三层结构</a></li>
+<li><a href="#12-投影7-类源表变成-communication_observations">1.2 投影：7 类源表变成 communication_observations</a></li>
+<li><a href="#13-读取每日事件会话对象">1.3 读取：每日事件、会话、对象</a></li>
+<li><a href="#14-正文组装一条消息的-text-是怎么来的">1.4 正文组装：一条消息的 text 是怎么来的</a></li>
+<li><a href="#15-媒体材料materialsource-的组装">1.5 媒体材料：MaterialSource 的组装</a></li>
+<li><a href="#16-一条原始行的完整走法">1.6 一条原始行的完整走法</a></li>
+</ul></li>
+<li><a href="#2-解析层拿到原始事实后做了什么">2. 解析层：拿到原始事实后做了什么</a>
+<ul>
+<li><a href="#21-三个触发入口">2.1 三个触发入口</a></li>
+<li><a href="#22-队列状态机与领任务">2.2 队列、状态机与领任务</a></li>
+<li><a href="#23-预检调用模型前先证明这份材料能读">2.3 预检：调用模型前先证明“这份材料能读”</a></li>
+<li><a href="#24-共享解析同一媒体只成功解析一次">2.4 共享解析：同一媒体只成功解析一次</a></li>
+<li><a href="#25-文本解析">2.5 文本解析</a></li>
+<li><a href="#26-音视频解析">2.6 音视频解析</a></li>
+<li><a href="#27-电话通话双录音代表与别名">2.7 电话通话：双录音、代表与别名</a></li>
+<li><a href="#28-图片组与共享上下文">2.8 图片组与共享上下文</a></li>
+<li><a href="#29-发布与消费者">2.9 发布与消费者</a></li>
+<li><a href="#210-解析层明确不做什么">2.10 解析层明确不做什么</a></li>
+</ul></li>
+<li><a href="#3-商机分析具体逻辑与会话判定">3. 商机分析：具体逻辑与会话判定</a>
+<ul>
+<li><a href="#31-运行与每日队列">3.1 运行与每日队列</a></li>
+<li><a href="#32-什么算同一个会话">3.2 什么算“同一个会话”</a></li>
+<li><a href="#33-输入组装target-与-context">3.3 输入组装：target 与 context</a></li>
+<li><a href="#34-身份核对">3.4 身份核对</a></li>
+<li><a href="#35-候选商机召回">3.5 候选商机召回</a></li>
+<li><a href="#36-模型提取与校验">3.6 模型提取与校验</a></li>
+<li><a href="#37-发布事项">3.7 发布事项</a></li>
+<li><a href="#38-跟进投影">3.8 跟进投影</a></li>
+<li><a href="#39-商机综合分析">3.9 商机综合分析</a></li>
+<li><a href="#310-增量记忆">3.10 增量记忆</a></li>
+<li><a href="#311-一个完整案例">3.11 一个完整案例</a></li>
+</ul></li>
+<li><a href="#4-阈值状态与表速查">4. 阈值、状态与表速查</a>
+<ul>
+<li><a href="#41-关键阈值">4.1 关键阈值</a></li>
+<li><a href="#42-状态">4.2 状态</a></li>
+<li><a href="#43-核心表">4.3 核心表</a></li>
+</ul></li>
+<li><a href="#5-常见误解与排查">5. 常见误解与排查</a></li>
+<li><a href="#6-代码索引">6. 代码索引</a></li>
+<li><a href="#7-一页总结">7. 一页总结</a></li>
+</ul></nav>
+  </aside>
+  <main class="content" id="content">
+    <details class="mobile-toc">
+      <summary>目录</summary>
+      <nav class="toc" aria-label="移动端目录"><ul>
+<li><a href="#0-先给结论">0. 先给结论</a></li>
+<li><a href="#1-原始事实层从源表到可读事件">1. 原始事实层：从源表到可读事件</a>
+<ul>
+<li><a href="#11-三层结构">1.1 三层结构</a></li>
+<li><a href="#12-投影7-类源表变成-communication_observations">1.2 投影：7 类源表变成 communication_observations</a></li>
+<li><a href="#13-读取每日事件会话对象">1.3 读取：每日事件、会话、对象</a></li>
+<li><a href="#14-正文组装一条消息的-text-是怎么来的">1.4 正文组装：一条消息的 text 是怎么来的</a></li>
+<li><a href="#15-媒体材料materialsource-的组装">1.5 媒体材料：MaterialSource 的组装</a></li>
+<li><a href="#16-一条原始行的完整走法">1.6 一条原始行的完整走法</a></li>
+</ul></li>
+<li><a href="#2-解析层拿到原始事实后做了什么">2. 解析层：拿到原始事实后做了什么</a>
+<ul>
+<li><a href="#21-三个触发入口">2.1 三个触发入口</a></li>
+<li><a href="#22-队列状态机与领任务">2.2 队列、状态机与领任务</a></li>
+<li><a href="#23-预检调用模型前先证明这份材料能读">2.3 预检：调用模型前先证明“这份材料能读”</a></li>
+<li><a href="#24-共享解析同一媒体只成功解析一次">2.4 共享解析：同一媒体只成功解析一次</a></li>
+<li><a href="#25-文本解析">2.5 文本解析</a></li>
+<li><a href="#26-音视频解析">2.6 音视频解析</a></li>
+<li><a href="#27-电话通话双录音代表与别名">2.7 电话通话：双录音、代表与别名</a></li>
+<li><a href="#28-图片组与共享上下文">2.8 图片组与共享上下文</a></li>
+<li><a href="#29-发布与消费者">2.9 发布与消费者</a></li>
+<li><a href="#210-解析层明确不做什么">2.10 解析层明确不做什么</a></li>
+</ul></li>
+<li><a href="#3-商机分析具体逻辑与会话判定">3. 商机分析：具体逻辑与会话判定</a>
+<ul>
+<li><a href="#31-运行与每日队列">3.1 运行与每日队列</a></li>
+<li><a href="#32-什么算同一个会话">3.2 什么算“同一个会话”</a></li>
+<li><a href="#33-输入组装target-与-context">3.3 输入组装：target 与 context</a></li>
+<li><a href="#34-身份核对">3.4 身份核对</a></li>
+<li><a href="#35-候选商机召回">3.5 候选商机召回</a></li>
+<li><a href="#36-模型提取与校验">3.6 模型提取与校验</a></li>
+<li><a href="#37-发布事项">3.7 发布事项</a></li>
+<li><a href="#38-跟进投影">3.8 跟进投影</a></li>
+<li><a href="#39-商机综合分析">3.9 商机综合分析</a></li>
+<li><a href="#310-增量记忆">3.10 增量记忆</a></li>
+<li><a href="#311-一个完整案例">3.11 一个完整案例</a></li>
+</ul></li>
+<li><a href="#4-阈值状态与表速查">4. 阈值、状态与表速查</a>
+<ul>
+<li><a href="#41-关键阈值">4.1 关键阈值</a></li>
+<li><a href="#42-状态">4.2 状态</a></li>
+<li><a href="#43-核心表">4.3 核心表</a></li>
+</ul></li>
+<li><a href="#5-常见误解与排查">5. 常见误解与排查</a></li>
+<li><a href="#6-代码索引">6. 代码索引</a></li>
+<li><a href="#7-一页总结">7. 一页总结</a></li>
+</ul></nav>
+    </details>
+    <article class="doc">
+<header id="title-block-header">
+
+</header>
+
+<h1 id="商机链路细解原始事实组装解析层商机分析">商机链路细解：原始事实组装、解析层、商机分析</h1>
+<p>编写日期：2026-12-10。依据当前工作区源码与 <code>temp/数据库表结构-100</code>（100 环境，2026-11-23 导出）整理。本文只描述代码当前能做什么，不表示 98 现场已经启用或验收。文中人物、账号、商机、金额与编号均为虚构示例。</p>
+<p>本文回答三个问题，并尽量贴到函数、字段和 SQL：</p>
+<ol>
+<li>原始事实层的数据，是怎么组装、提取出来的。</li>
+<li>解析层拿到原始事实后到底做了哪些逻辑，包括共享解析与共享上下文。</li>
+<li>商机分析的具体逻辑，特别是“怎么判断同一个会话”。</li>
+</ol>
+<p>阅读路线：</p>
+<ul>
+<li>想先看总体：第 0 节 + 第 7 节。</li>
+<li>想看原始数据怎么变成事件：第 1 节。</li>
+<li>想看媒体解析、共享复用、图片组：第 2 节。</li>
+<li>想看会话判定、候选召回、模型、跟进、记忆：第 3 节。</li>
+<li>想查阈值/状态/表名：第 4 节。</li>
+</ul>
+<hr/>
+<h2 id="0-先给结论">0. 先给结论</h2>
+<p>这条链路不是“把聊天丢给一个大模型”。它做了四次结构化：</p>
+<pre class="text"><code>源表一行
+  → communication_observations 一条归一化观察
+  → 每日事件 / 会话 / 对象
+  → MaterialSource / shared_material_parse
+  → packet / activity / followup / opportunity memory
+</code></pre>
+<p>每次结构化都保留上一层的坐标：</p>
+<table>
+<thead>
+<tr class="header">
+<th>层</th>
+<th>主键/坐标</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>原始行</td>
+<td><code>company_code + account + peer + id</code>；GetNote <code>account_id + upstream_note_id</code></td>
+<td>定位供应商事实</td>
+</tr>
+<tr class="even">
+<td>观察</td>
+<td><code>observation_key</code>；群消息另有跨账号 <code>event_key</code></td>
+<td>去重、跨观察账号合并</td>
+</tr>
+<tr class="odd">
+<td>事件</td>
+<td><code>event_key + business_date</code></td>
+<td>一次沟通发生</td>
+</tr>
+<tr class="even">
+<td>会话</td>
+<td><code>session_key</code></td>
+<td>同一对象在一段时间内的连续沟通</td>
+</tr>
+<tr class="odd">
+<td>对象</td>
+<td><code>object_key</code></td>
+<td>私聊对端/电话/笔记的跨会话集合</td>
+</tr>
+<tr class="even">
+<td>材料</td>
+<td><code>sharedMaterialID</code>（UUIDv5）与 <code>MaterialID = v1:kind:id</code></td>
+<td>媒体/文本的解析台账</td>
+</tr>
+<tr class="odd">
+<td>输入包</td>
+<td><code>packet.Key + input_fingerprint</code></td>
+<td>一次模型请求的稳定输入</td>
+</tr>
+<tr class="even">
+<td>事项</td>
+<td><code>activity.ID</code>、<code>event_key + fragment_key</code></td>
+<td>可引用、可复核的业务事项</td>
+</tr>
+<tr class="odd">
+<td>商机</td>
+<td><code>opportunity_id</code>（COS UUID）</td>
+<td>正式业务对象</td>
+</tr>
+<tr class="even">
+<td>记忆</td>
+<td><code>opportunity_id + version + frontier_hash</code></td>
+<td>增量分析基线</td>
+</tr>
+</tbody>
+</table>
+<p>关键点：<strong>跨结构不靠 SQL JOIN，靠稳定坐标和版本逐段传递，并在每一段重新核权限、核版本、核回执。</strong></p>
+<hr/>
+<h2 id="1-原始事实层从源表到可读事件">1. 原始事实层：从源表到可读事件</h2>
+<h3 id="11-三层结构">1.1 三层结构</h3>
+<p>原始事实层实际有三层：</p>
+<pre class="text"><code>供应商表（src_yunke_warehouse / src_getnote）
+        ↓ 触发器 + 投影 worker
+communication_observations（归一化观察）
+        ↓ 读取时按日聚合
+每日事件 / 会话 / 对象 / 日历
+</code></pre>
+<p>源表是供应商原样落库；<code>communication_observations</code> 是 DATA 自己的统一投影；每日读取再把它组织成人和分析都能读的结构。</p>
+<p>投影代码入口：</p>
+<ul>
+<li><code>projects/collection-server/internal/sourcehub/communication_projection_worker.go</code></li>
+<li><code>projects/collection-server/internal/sourcehub/communication_projection_rows.go</code></li>
+<li><code>projects/collection-server/internal/sourcehub/communication_projection_idempotence.go</code></li>
+</ul>
+<p>读取代码入口：</p>
+<ul>
+<li><code>communication_daily.go</code></li>
+<li><code>communication_daily_query.go</code></li>
+<li><code>communication_daily_sessions.go</code></li>
+<li><code>communication_daily_objects.go</code></li>
+</ul>
+<h3 id="12-投影7-类源表变成-communication_observations">1.2 投影：7 类源表变成 communication_observations</h3>
+<h4 id="121-源表映射">1.2.1 源表映射</h4>
+<p><code>communicationProjectionTables</code> 明确列了 7 类：</p>
+<table>
+<thead>
+<tr class="header">
+<th>kind</th>
+<th>源表</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>friend</code></td>
+<td><code>yunke_wechat_friend</code></td>
+<td>只写目录 profile，不写观察</td>
+</tr>
+<tr class="even">
+<td><code>wechat</code></td>
+<td><code>yunke_wechat_message</code></td>
+<td>微信消息</td>
+</tr>
+<tr class="odd">
+<td><code>phone</code></td>
+<td><code>yunke_call_record</code></td>
+<td>电话录音</td>
+</tr>
+<tr class="even">
+<td><code>wechat_call</code></td>
+<td><code>yunke_wechat_voice_call</code></td>
+<td>微信通话</td>
+</tr>
+<tr class="odd">
+<td><code>getnote</code></td>
+<td><code>getnote_note</code></td>
+<td>GetNote 笔记</td>
+</tr>
+<tr class="even">
+<td><code>wechat_red_packet</code></td>
+<td><code>yunke_wechat_red_packet</code></td>
+<td>红包</td>
+</tr>
+<tr class="odd">
+<td><code>wechat_transfer</code></td>
+<td><code>yunke_wechat_transfer</code></td>
+<td>转账</td>
+</tr>
+</tbody>
+</table>
+<p><code>friend</code> 走单独函数 <code>projectCommunicationFriends</code>，写入 <code>communication_directory_profiles</code>，记录备注、昵称、别名、电话、最后联系时间。它不是一条“沟通事件”，所以不进入每日事件。</p>
+<h4 id="122-每类源的投影-sql">1.2.2 每类源的投影 SQL</h4>
+<p><code>communicationProjectionRowsSQL(kind)</code> 为每类源写固定投影。几个关键规则：</p>
+<p><strong>微信消息</strong></p>
+<ul>
+<li><code>peer_id</code> 由 <code>wechatMessagePeerSQL</code> 取，群消息通常是 <code>xxx@chatroom</code>。</li>
+<li><code>source</code> 分三种：<code>wechat_group</code>、<code>wechat_openim</code>、<code>wechat_private</code>。</li>
+<li><code>actor_id</code>：本人发送取 <code>wechat_id</code>，否则取 <code>sender_wechat_id</code>。</li>
+<li><code>business_date</code>：<code>(msg_time AT TIME ZONE 'Asia/Shanghai')::date</code>，即按北京时间切日。</li>
+<li><code>participation</code>：
+<ul>
+<li><code>is_from_me</code> → <code>sent</code></li>
+<li>群消息且非本人 → <code>group_other</code></li>
+<li>有 <code>room_source_id</code> 但方向不明 → <code>unknown</code></li>
+<li>非本人私聊 → <code>received</code></li>
+</ul></li>
+<li><code>preview</code> 只对纯文字消息取 <code>content</code> 前 500 字；媒体消息的 preview 为空。</li>
+<li><code>native_type</code> 取 <code>raw_payload-&gt;&gt;'messageType'</code> 或迁移来源的 <code>native_msg_type</code>。</li>
+<li><code>content_hash</code> 是 <code>content</code> 的 SHA-256。</li>
+<li>富消息（带引用、卡片、转发等）不直接塞进 preview，而是把原始 XML/JSON 限长后交给 <code>communicationMessageDocumentSources</code> 组装成结构化文档。</li>
+<li><code>metadata</code> 保存 <code>raw_talker</code>、<code>room_id</code>、<code>source_message_id</code>、<code>finance_type</code> 等来源线索。</li>
+</ul>
+<p><strong>电话</strong></p>
+<ul>
+<li><code>peer_id</code> 是归一化后的客户号码。</li>
+<li><code>participation</code> 初始为 <code>unknown</code>，归一化时再根据 <code>direction</code>/<code>incomingCall</code> 改成 <code>received</code>/<code>sent</code>。</li>
+<li><code>metadata</code> 保存 <code>duration_seconds</code>、<code>through</code>、<code>raw_phone</code>、<code>nickname</code>。</li>
+<li>电话没有正文，<code>content_kind = phone_recording</code>。</li>
+</ul>
+<p><strong>微信通话</strong></p>
+<ul>
+<li><code>source</code> 同样分群/私聊/企微。</li>
+<li><code>preview</code> 固定“微信通话”。</li>
+<li><code>metadata</code> 里带 <code>source_material_id = v1:wechat_call:&lt;id&gt;</code>，这是后续找录音材料的直接坐标。</li>
+</ul>
+<p><strong>GetNote</strong></p>
+<ul>
+<li>先通过 <code>getnote_control.note_state</code> 的当前快照证明 <code>created_at</code> 的时区。</li>
+<li><code>time_basis</code> 三种：<code>source_timestamp</code>（已证明）、<code>upstream_wall_clock_unknown_timezone</code>（只有墙钟）、<code>source_time_unavailable</code>。</li>
+<li>除了 <code>created</code> 变体，如果 <code>upstream_updated_at &gt; created_at</code> 且不早于 2026-01-01，会额外生成 <code>updated:&lt;时间&gt;</code> 变体，<code>content_kind = note_updated</code>。这样一次编辑也是一条可追溯观察，而不是覆盖旧正文。</li>
+<li><code>metadata.detail_source_revision</code> 是详情内容的哈希，用于判断详情是否变化。</li>
+</ul>
+<p><strong>红包/转账</strong></p>
+<ul>
+<li><code>preview</code> 由 <code>communicationFinancePreviewSQL</code> 组装金额与单位。</li>
+<li><code>metadata</code> 带 <code>source_message_id</code>、<code>upstream_id</code>、<code>amount_source</code>、<code>amount_unit</code>、<code>finance_type</code>。</li>
+<li>会与原始微信消息做去重：如果同账号、同对端、同内容、同时间、同方向、同 <code>finance_type</code> 已经有一条 <code>wechat</code> 观察，红包/转账投影不再重复生成事件。</li>
+</ul>
+<h4 id="123-归一化后的四个键">1.2.3 归一化后的四个键</h4>
+<p><code>communicationProjectionNormalize</code> 在写入前做统一处理，并生成四个关键值：</p>
+<pre class="text"><code>observation_key = digest(kind, company_code, account_id, source_id, variant)
+event_key       = observation_key
+source_revision = digest(所有投影字段，去掉 observed_at 与 source_revision；
+                         metadata 去掉 detail_synced_at)
+</code></pre>
+<p>群消息有一个例外：</p>
+<pre class="text"><code>如果 kind = wechat
+且 peer_id 以 @chatroom 结尾
+且 msg_svr_id 有效、actor_id 非空、occurred_at 非空
+则 event_key = digest(
+  kind, company_code, peer_id, msg_svr_id,
+  actor_id, occurred_at, content_hash, native_type
+)
+</code></pre>
+<p>这个例外是跨观察账号去重的关键：同一条群消息可能被多个销售账号同时采到。只要公司、群、原始服务端消息 ID、实际发送者、时间、内容哈希和原生类型一致，它们会得到同一个 <code>event_key</code>，读取时合并成一条事件，而不是多条。</p>
+<p><code>source_revision</code> 的用途是判断“来源事实是否变化”。<code>observed_at</code> 和 <code>detail_synced_at</code> 被排除，因为采集时间或详情同步时间变化不代表业务内容变化。</p>
+<h4 id="124-幂等批次与脏队列">1.2.4 幂等、批次与脏队列</h4>
+<p><code>RunCommunicationProjection</code> 是一个独立后台循环，不依赖供应商采集任务，也不依赖模型开关。它有三个阶段：</p>
+<ul>
+<li>phase 0：处理 <code>communication_projection_queue</code> 里的增量脏行，按 kind 取最多 200 条，<code>FOR UPDATE SKIP LOCKED</code>。</li>
+<li>phase 1：初次全量补历史。<code>communication_projection_state</code> 存每类源的 <code>cursor_id/upper_id</code>，每批最多 2000 条，固定上界，避免边补边漂。</li>
+<li>phase 2：重算 <code>communication_projection_summaries</code>，更新联系人 profile 的最后联系时间、电话目录等。</li>
+</ul>
+<p>并发控制用 <code>pg_try_advisory_xact_lock(91732041)</code>，同一时刻只有一个投影批次在跑。写入用 <code>(kind, source_id, variant)</code> 做 upsert；替换前先比较 <code>communicationProjectionChangedIDs</code>，只处理真正发生变化的行，避免每次采集都重写全部观察。</p>
+<h4 id="125-字段映射示例">1.2.5 字段映射示例</h4>
+<p>以微信、电话、微信通话、GetNote 为例，源字段到观察字段的对应关系如下。</p>
+<p><strong>微信 <code>yunke_wechat_message</code></strong></p>
+<table>
+<thead>
+<tr class="header">
+<th>源字段</th>
+<th>观察字段</th>
+<th>规则</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>id</code></td>
+<td><code>source_id</code></td>
+<td>原表主键</td>
+</tr>
+<tr class="even">
+<td><code>company_code</code></td>
+<td><code>company_code</code></td>
+<td>原样</td>
+</tr>
+<tr class="odd">
+<td><code>wechat_id</code></td>
+<td><code>account_id</code></td>
+<td>来源账号</td>
+</tr>
+<tr class="even">
+<td><code>talker</code> / <code>room_source_id</code> 推导</td>
+<td><code>peer_id</code></td>
+<td>私聊为好友 wechat_id；群为 room_id</td>
+</tr>
+<tr class="odd">
+<td><code>is_from_me</code> + <code>sender_wechat_id</code></td>
+<td><code>actor_id</code></td>
+<td>本人发送取 <code>wechat_id</code>，否则取发送者</td>
+</tr>
+<tr class="even">
+<td><code>talker</code> 后缀 + <code>room_source_id</code></td>
+<td><code>source</code></td>
+<td><code>wechat_group</code> / <code>wechat_openim</code> / <code>wechat_private</code></td>
+</tr>
+<tr class="odd">
+<td><code>msg_time</code></td>
+<td><code>occurred_at</code>、<code>business_date</code></td>
+<td><code>occurred_at</code> 原样；<code>business_date</code> 按北京时间切日</td>
+</tr>
+<tr class="even">
+<td><code>is_from_me</code> + 群/私聊</td>
+<td><code>participation</code></td>
+<td>sent / received / group_other / unknown</td>
+</tr>
+<tr class="odd">
+<td><code>msg_type</code> + <code>raw_payload-&gt;messageType</code></td>
+<td><code>native_type</code>、<code>content_kind</code></td>
+<td>原生类型优先；映射成 text/image/voice/video/file 等</td>
+</tr>
+<tr class="even">
+<td><code>content</code></td>
+<td><code>preview</code></td>
+<td>仅纯文字消息取前 500 字</td>
+</tr>
+<tr class="odd">
+<td><code>content</code></td>
+<td><code>content_hash</code></td>
+<td>SHA-256</td>
+</tr>
+<tr class="even">
+<td><code>file_url</code> + <code>raw_payload</code></td>
+<td><code>metadata</code></td>
+<td>媒体候选与来源线索留在 metadata/source 读取阶段</td>
+</tr>
+<tr class="odd">
+<td><code>synced_at</code></td>
+<td><code>observed_at</code></td>
+<td>采集时间，不参与 source revision</td>
+</tr>
+</tbody>
+</table>
+<p><strong>电话 <code>yunke_call_record</code></strong></p>
+<table>
+<thead>
+<tr class="header">
+<th>源字段</th>
+<th>观察字段</th>
+<th>规则</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>id</code></td>
+<td><code>source_id</code></td>
+<td>原表主键</td>
+</tr>
+<tr class="even">
+<td><code>user_source_id</code></td>
+<td><code>account_id</code></td>
+<td>来源用户</td>
+</tr>
+<tr class="odd">
+<td><code>customer_phone</code></td>
+<td><code>peer_id</code></td>
+<td>归一化号码</td>
+</tr>
+<tr class="even">
+<td><code>start_call_time</code></td>
+<td><code>occurred_at</code>、<code>business_date</code></td>
+<td>北京时间切日</td>
+</tr>
+<tr class="odd">
+<td><code>direction</code> / <code>incomingCall</code></td>
+<td><code>participation</code></td>
+<td>呼入 received、呼出 sent、未知 unknown</td>
+</tr>
+<tr class="even">
+<td><code>duration_seconds</code>、<code>through</code>、<code>raw_phone</code>、<code>nickname</code></td>
+<td><code>metadata</code></td>
+<td>只作通话事实，不作客户身份</td>
+</tr>
+<tr class="odd">
+<td>—</td>
+<td><code>content_kind=phone_recording</code></td>
+<td>电话没有正文</td>
+</tr>
+</tbody>
+</table>
+<p><strong>微信通话 <code>yunke_wechat_voice_call</code></strong></p>
+<table>
+<thead>
+<tr class="header">
+<th>源字段</th>
+<th>观察字段</th>
+<th>规则</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>id</code></td>
+<td><code>source_id</code></td>
+<td>原表主键</td>
+</tr>
+<tr class="even">
+<td><code>wechat_id</code></td>
+<td><code>account_id</code></td>
+<td>来源账号</td>
+</tr>
+<tr class="odd">
+<td><code>talker</code></td>
+<td><code>peer_id</code></td>
+<td>私聊/群</td>
+</tr>
+<tr class="even">
+<td><code>started_at</code></td>
+<td><code>occurred_at</code>、<code>business_date</code></td>
+<td>北京时间切日</td>
+</tr>
+<tr class="odd">
+<td><code>duration_seconds</code></td>
+<td><code>metadata</code></td>
+<td>通话时长</td>
+</tr>
+<tr class="even">
+<td><code>id</code></td>
+<td><code>metadata.source_material_id</code></td>
+<td>固定 <code>v1:wechat_call:&lt;id&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>GetNote <code>getnote_note</code></strong></p>
+<table>
+<thead>
+<tr class="header">
+<th>源字段</th>
+<th>观察字段</th>
+<th>规则</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>id</code></td>
+<td><code>source_id</code></td>
+<td>原表主键</td>
+</tr>
+<tr class="even">
+<td><code>account_id</code></td>
+<td><code>account_id</code></td>
+<td>来源账号</td>
+</tr>
+<tr class="odd">
+<td><code>upstream_note_id</code></td>
+<td><code>peer_id</code></td>
+<td>笔记对象</td>
+</tr>
+<tr class="even">
+<td><code>upstream_created_at</code> + 快照时区</td>
+<td><code>occurred_at</code>、<code>business_date</code>、<code>time_basis</code></td>
+<td>只有快照显式时区能证明精确时间</td>
+</tr>
+<tr class="odd">
+<td><code>title</code></td>
+<td><code>preview</code></td>
+<td>前 500 字</td>
+</tr>
+<tr class="even">
+<td><code>metadata_hash</code>、<code>detail_synced_at</code>、<code>upstream_version</code></td>
+<td><code>metadata</code></td>
+<td>详情版本线索</td>
+</tr>
+<tr class="odd">
+<td><code>upstream_updated_at &gt; created_at</code></td>
+<td>额外 <code>updated:&lt;时间&gt;</code> 变体</td>
+<td>一次编辑也是一条观察</td>
+</tr>
+</tbody>
+</table>
+<p>这张表说明：<strong>观察层不是简单复制源表，而是把源字段重新解释成“谁、在什么时间、对谁、以什么方式、发了什么”。</strong></p>
+<h3 id="13-读取每日事件会话对象">1.3 读取：每日事件、会话、对象</h3>
+<h4 id="131-绑定与范围">1.3.1 绑定与范围</h4>
+<p><code>communicationDailyReadHTTP</code> 先取当前员工的来源绑定：</p>
+<pre class="text"><code>materialEmployeeBindings()
+  → 只保留 Effective 且 system ∈ {yunke_wechat, yunke_phone, getnote}
+  → revision = digest(bindings)
+</code></pre>
+<p>请求可以指定 <code>SalesID</code> 与 <code>BindingID</code>。如果 <code>BindingID</code> 不属于该员工，返回 403；如果绑定 revision 与请求不一致，返回 409。绑定 revision 还会参与后续 cursor 和 session scope 的哈希，防止换账号后沿用旧分页。</p>
+<h4 id="132-scoped--groups--representative">1.3.2 scoped → groups → representative</h4>
+<p><code>communicationDailySQLScoped</code> 是核心 SQL。可以按 CTE 理解：</p>
+<pre class="text"><code>scopes
+  → scoped：从 communication_observations 按公司/账号/渠道/日期过滤
+  → groups：按 event_key + business_date 聚合
+  → representative：每个事件选一条代表行
+  → events：补上 kind、peer、actor、session_kind
+</code></pre>
+<p><code>groups</code> 做三件事：</p>
+<ol>
+<li>合并同一 <code>event_key</code> 的多个观察账号：<code>binding_ids</code>、<code>observation_keys</code>。</li>
+<li>决定参与方向：
+<pre class="text"><code>sent &gt; received &gt; group_other &gt; unknown
+</code></pre>
+即同一事件只要有一个账号观察为本人发送，就按 <code>sent</code> 展示；否则按 <code>received</code>；再否则 <code>group_other</code>；最后 <code>unknown</code>。</li>
+<li>生成 <code>event_revision</code>：
+<pre class="text"><code>digest( array_agg(observation_key, source_revision) )
+</code></pre>
+观察账号、来源版本任何变化都会改变事件 revision。</li>
+</ol>
+<p><code>representative</code> 用 <code>DISTINCT ON(event_key, business_date)</code> 选代表行，排序优先 <code>sent</code>，再按 <code>binding_id</code>、<code>source_id</code>。这只影响展示字段，不影响分组。</p>
+<p><code>session_kind</code> 的映射：</p>
+<pre class="text"><code>kind = phone        → phone_call
+kind = wechat_call  → wechat_call
+kind = getnote      → getnote_event
+source ≠ wechat_group → private_chat
+participation = sent → group_self
+participation = group_other → group_other
+其余 → group_unknown
+</code></pre>
+<h4 id="133-会话切分30-分钟边界">1.3.3 会话切分：30 分钟边界</h4>
+<p>“同一个会话”在 DATA 层是这么定义的：</p>
+<pre class="text"><code>分区键：
+  business_date, company_code, account_id, channel,
+  source, peer_id, time_basis, session_kind
+
+排序：
+  order_time, event_key
+
+新会话边界：
+  kind ≠ wechat
+  或 上一条不是 wechat
+  或 peer_id 为空
+  或 上一条时间不存在
+  或 本条时间 - 上一条时间 &gt; 30 分钟
+</code></pre>
+<p>然后对边界做累计求和得到 <code>segment</code>，再用该段的第一条 <code>event_key</code> 生成 <code>session_key</code>：</p>
+<pre class="text"><code>session_key = sha256(
+  session_scope_hash,
+  business_date, company_code, account_id, channel,
+  source, peer_id, time_basis, session_kind,
+  first_value(event_key)
+)
+</code></pre>
+<p>这里的 <code>session_scope_hash</code> 是 <code>communicationDailySessionScope</code> 的哈希，输入包括 SalesID、BindingID、Date、Source、Participation、Query 和绑定 revision；它不是分析层的 <code>scope.Revision</code>。</p>
+<p><code>session_revision</code> 则是：</p>
+<pre class="text"><code>sha256(
+  session_scope_hash,
+  session_key,
+  array_agg(event_key, event_revision, participation, order_time)
+)
+</code></pre>
+<p>这带来两个直接结论：</p>
+<ul>
+<li>同一个私聊里，隔了 31 分钟的两段话是两个 session；隔了 29 分钟是一段。</li>
+<li>群聊的本人发言和群内他人发言，因为 <code>session_kind</code> 不同（<code>group_self</code> / <code>group_other</code>），会被切成不同 session；电话、微信通话、GetNote 也各自成 session。</li>
+</ul>
+<h4 id="134-对象层级object_key">1.3.4 对象层级：object_key</h4>
+<p><code>communication_daily_objects.go</code> 在 session 之上再做一层对象聚合：</p>
+<pre class="text"><code>object_key = sha256(
+  session_scope_hash,
+  business_date, company_code, source, peer_id,
+  (getnote ? account_id : ''),
+  (peer_id 为空 ? session_key : '')
+)
+
+object_sessions = 所有 session
+  其中 source ≠ wechat_group，或 kind = group_self
+</code></pre>
+<p>也就是说：</p>
+<ul>
+<li>私聊对象按 <code>peer_id</code> 聚合，一天内多个 session 会归到同一个 object。</li>
+<li>电话按号码聚合。</li>
+<li>GetNote 按 <code>account_id + peer_id</code> 聚合，避免同名 note id 跨账号混用。</li>
+<li>群聊只把 <code>group_self</code>（本人在群里的发言）纳入对象；<code>group_other</code> 不进入对象层。这是“群可见不等于整群归属某客户”的结构化体现。</li>
+</ul>
+<p><code>object_revision</code> 由该对象下所有 <code>(session_key, session_revision)</code> 排序后哈希，任何 session 变化都会改变对象 revision。</p>
+<h4 id="135-日历与汇总">1.3.5 日历与汇总</h4>
+<p>SQL 还会生成：</p>
+<ul>
+<li><code>summary</code>：按 sent/received/group_other/unknown/phone_incoming/phone_outgoing/getnote/time_uncertain 计数。</li>
+<li><code>session_summary</code>：按 private_chat/group_self/group_other/group_unknown/phone_call/wechat_call/getnote_event 计数。</li>
+<li><code>calendar_days</code>：按天聚合总数、群他人、时间不确定、会话汇总。</li>
+</ul>
+<p>这些只是读取视图，不是新的业务事实。</p>
+<h3 id="14-正文组装一条消息的-text-是怎么来的">1.4 正文组装：一条消息的 text 是怎么来的</h3>
+<h4 id="141-简单文本">1.4.1 简单文本</h4>
+<p><code>communicationSimpleTextSQL</code> 判断一条消息是否“简单文本”：</p>
+<pre class="text"><code>native/provider 类型是文字
+且 raw_payload 里没有 referMsg / referMsgJson
+且 web_payload 里没有 referMsg / referMsgJson
+</code></pre>
+<p>满足时：</p>
+<ul>
+<li><code>text</code> 直接取 <code>content</code> 的子串；</li>
+<li><code>preview</code> 取前 500 字；</li>
+<li><code>nature = message_text</code>。</li>
+</ul>
+<h4 id="142-富消息">1.4.2 富消息</h4>
+<p>不满足简单文本时，走 <code>communicationMessageDocumentSources</code>：</p>
+<ol>
+<li>如果采集器保存了 <code>web_payload</code>，先核对来源范围：
+<ul>
+<li>公司、账号、talker、peer、msg_svr_id 必须一致；</li>
+<li>类型不能冲突；</li>
+<li>否则丢弃 web 观测并记 <code>source_scope_conflict</code> / <code>source_type_conflict</code>。</li>
+</ul></li>
+<li>合并 raw 与 web，优先 raw 的非空字段。</li>
+<li><code>communicationMessageKind</code> 把 native/provider 类型映射成业务类型：
+<ul>
+<li><code>text / reply / forwarded / red_packet / transfer / link / mini_program / contact / location / emoji / system / revoke / pat / channels_video / live / file / image / voice / video / call / unknown</code></li>
+</ul></li>
+<li><code>communicationMessageDocumentFrom</code> 解析 XML 的 <code>appmsg</code>，按类型拆成 blocks：
+<ul>
+<li>引用回复：正文 + 引用内容（发送者、发送者 ID、原消息 ID）</li>
+<li>合并转发：来源摘要 + <code>dataitem</code> 列表；递归深度上限 3，超过记 <code>forwarded_content_unavailable</code></li>
+<li>文件：只取文件名，明确“本次不解析”</li>
+<li>名片：昵称、微信号、来源说明</li>
+<li>位置：经纬度与标签</li>
+<li>拍一拍：模板文字</li>
+</ul></li>
+<li>所有 block 有长度上限：
+<ul>
+<li>最多 1000 个 block；</li>
+<li>正文总长最多 1,000,000 字符；</li>
+<li>label/sender/sender_id/source_message_id/time 分别限长。</li>
+</ul></li>
+<li><code>communicationMessagePreview</code>：
+<ul>
+<li>纯文字：取前 500 字，<code>preview_truncated</code> 表示是否还有；</li>
+<li>富消息：<code>类型标题 · 第一段正文</code>，再截 500 字。</li>
+</ul></li>
+</ol>
+<h4 id="143-分页与长文续读">1.4.3 分页与长文续读</h4>
+<p><code>communicationApplyMessagePage</code> 把文档分页：</p>
+<ul>
+<li><code>text</code>：当前页的连续文本；</li>
+<li><code>text_length</code>：完整长度；</li>
+<li><code>text_offset</code> / <code>text_limit</code>；</li>
+<li><code>message.blocks</code>：每个 block 的 <code>start/end/continued</code>，让前端知道这段文字属于正文、引用还是转发；</li>
+<li><code>__truncated</code>。</li>
+</ul>
+<p>商机分析读长文时，<code>opportunityMatchReadLongSource</code> 会：</p>
+<ul>
+<li>先看 <code>text_length</code> 是否完整；</li>
+<li>用 <code>wechat_record</code> 或原 dataset，每次续读 8000 字符；</li>
+<li>必须带 <code>ExpectedRecordRevision</code>，且每次返回的 revision、总长度、offset 都要一致；</li>
+<li>超过 1,000,000 字符时不再续读，保留片段并记缺口；</li>
+<li>GetNote 是例外：原文分页缺长度/版本时保留已读片段，不强行续读。</li>
+</ul>
+<h4 id="144-record_revision">1.4.4 record_revision</h4>
+<p><code>record_revision</code> 由 <code>discoveryRecordRevision(row)</code> 生成。非纯文本消息还会再包一层：</p>
+<pre class="text"><code>record_revision = hash(
+  version=1,
+  record_revision,
+  message_source_fingerprint,
+  financeRefs
+)
+</code></pre>
+<p><code>message_source_fingerprint</code> 是 <code>content + msg_sub_type + raw_payload + web_payload</code> 的哈希。这样富消息的引用、卡片、转发内容变化也能被识别为版本变化。</p>
+<h3 id="15-媒体材料materialsource-的组装">1.5 媒体材料：MaterialSource 的组装</h3>
+<p>文本走 <code>communication</code> 读取；媒体走 <code>material</code> 目录。两者在分析侧合流。</p>
+<p><code>materialSourceRowsObjects</code> 为每种媒体写固定 SQL：</p>
+<table>
+<thead>
+<tr class="header">
+<th>kind</th>
+<th>源表</th>
+<th>关键字段</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>phone_recording</code></td>
+<td><code>yunke_call_record</code></td>
+<td><code>customer_phone</code>、<code>start_call_time</code>、<code>duration_seconds</code>、<code>through</code>、<code>record_url</code></td>
+</tr>
+<tr class="even">
+<td><code>wechat_voice</code></td>
+<td><code>yunke_wechat_message</code></td>
+<td><code>file_url</code>、<code>_sync_meta-&gt;voice_transcode</code>、<code>raw_payload-&gt;text</code> 秒数</td>
+</tr>
+<tr class="odd">
+<td><code>wechat_image</code></td>
+<td><code>yunke_wechat_message</code></td>
+<td><code>file_url</code>、<code>raw_payload</code> 原图/高清图/缩略图候选</td>
+</tr>
+<tr class="even">
+<td><code>wechat_video</code></td>
+<td><code>yunke_wechat_message</code></td>
+<td><code>file_url</code>、<code>raw_payload</code></td>
+</tr>
+<tr class="odd">
+<td><code>wechat_call</code></td>
+<td><code>yunke_wechat_voice_call</code></td>
+<td><code>file_url</code>、<code>started_at</code>、<code>duration_seconds</code></td>
+</tr>
+<tr class="even">
+<td><code>getnote_text</code></td>
+<td><code>getnote_note</code> + <code>note_detail</code> + <code>note_audio</code></td>
+<td>正文、上游转写、时区证明</td>
+</tr>
+<tr class="odd">
+<td><code>getnote_audio_attachment</code></td>
+<td><code>getnote_note</code> + <code>attachment</code></td>
+<td>附件地址、ordinal、时长</td>
+</tr>
+</tbody>
+</table>
+<p>关键规则：</p>
+<ul>
+<li>私聊必须好友存在且未删除。</li>
+<li>群聊必须群可见，且发送者属于当前成员；本人发言走 <code>material_own_rooms</code>。</li>
+<li>电话按授权来源用户和通话记录定位，对方号码缺失不使录音不可读。</li>
+<li>媒体 URL 必须是 HTTPS、无用户信息、无端口、路径规范，主机在核准名单内。</li>
+<li>图片候选会标记 <code>provider_claim_original</code> / <code>hd</code> / <code>thumbnail</code>；只有原图才允许新的图片解析。</li>
+<li>微信语音如果 <code>_sync_meta.voice_transcode</code> 有供应商转码回执，且原 URL、哈希、格式、地址都对得上，才采用转换地址。</li>
+<li><code>MaterialSource</code> 的 <code>SourceRevision</code> 由 kind/source/company/account/id/peer/actor/peer_type/occurred_at/time_basis/duration/content_version/text_origin/connected 共同哈希；URL 刷新、换绑定、权限变化不会改变内容版本。</li>
+</ul>
+<h3 id="16-一条原始行的完整走法">1.6 一条原始行的完整走法</h3>
+<p>以虚构的微信语音为例：</p>
+<pre class="text"><code>yunke_wechat_message
+  id=88231
+  company_code=C001
+  wechat_id=wxid_sales_a
+  talker=wxid_client_b
+  msg_type=34
+  is_from_me=false
+  msg_time=2026-12-08 10:12:07+08
+  file_url=https://wx.oss.yunkecn.com/...
+  raw_payload={messageType:"34", text:"9", ...}
+</code></pre>
+<p>投影后：</p>
+<pre class="text"><code>kind=wechat
+source=wechat_private
+peer_id=wxid_client_b
+actor_id=wxid_client_b
+participation=received
+business_date=2026-12-08
+content_kind=wechat_voice
+preview=''
+metadata={raw_talker:"wxid_client_b", room_id:"", source_message_id:"...", finance_type:""}
+observation_key=digest(wechat, C001, wxid_sales_a, 88231, original)
+event_key=observation_key
+</code></pre>
+<p>每日读取时：</p>
+<pre class="text"><code>event_key=...
+session_kind=private_chat
+session_key=sha256(session_scope_hash, 2026-12-08, C001, wxid_sales_a,
+                   wechat, wechat_private, wxid_client_b,
+                   source_timestamp, private_chat, 该段第一条 event_key)
+object_key=sha256(session_scope_hash, 2026-12-08, C001, wechat,
+                  wxid_client_b, '', '')
+reader.AnchorID=friend:&lt;friend.id&gt;/message:88231
+reader.Dataset=wechat_event
+source_material_id=v1:wechat_voice:88231
+</code></pre>
+<p>到这里，文本读取拿到的是消息正文和 <code>message</code> 结构；媒体读取拿到的是 <code>v1:wechat_voice:88231</code> 对应的 <code>MaterialSource</code>。两者还没有任何业务结论。</p>
+<hr/>
+<h2 id="2-解析层拿到原始事实后做了什么">2. 解析层：拿到原始事实后做了什么</h2>
+<p>解析层的入口是 <code>knowledge-server/internal/relations</code> 的 shared material 子系统。它只负责“把材料读清楚”，不做客户归属、商机阶段或身份确认。</p>
+<h3 id="21-三个触发入口">2.1 三个触发入口</h3>
+<ol>
+<li><strong>周期扫描</strong>：<code>RunSharedMaterials</code> 每秒 tick，按 <code>nextScan</code>（15 秒）调用 <code>pollSharedMaterials</code>。扫描会：
+<ul>
+<li>按授权范围列出目录中的材料；</li>
+<li>找到未登记或已变化的材料；</li>
+<li>调 <code>observeSharedMaterial</code> 写入 <code>shared_material_items</code>。</li>
+</ul></li>
+<li><strong>变化通知</strong>：<code>pollMaterialChanges</code> 每 5 分钟从 DATA 拉取 durable outbox（最多 32 条），先确认旧回执，再接受新投递，重复投递复用原 ID/哈希。</li>
+<li><strong>显式命令</strong>：重试、样本、类型纠正等通过 <code>shared_material_commands</code> 进入，不和自动扫描混在一起。</li>
+</ol>
+<p><code>observeSharedMaterialTx</code> 的核心规则：</p>
+<pre class="text"><code>id = UUIDv5("shared-material/" + digest(source_id, company, account, material_id))
+</code></pre>
+<p>这是材料的稳定身份。之后：</p>
+<ul>
+<li>不存在 → <code>pending</code>；如果初始不可用 → <code>blocked</code> + 原因；如果对象未纳入 → <code>blocked + material_not_included</code>。</li>
+<li>已存在 → 比较 source revision、binding revision、source_ref、call_context：
+<ul>
+<li>变化 → <code>stale</code>，并把依赖它的 case 标脏；</li>
+<li>不可用 → <code>blocked</code>；</li>
+<li>未纳入 → <code>blocked + material_not_included</code>；</li>
+<li>内容未变 → 不动，不重复解析。</li>
+</ul></li>
+</ul>
+<p><code>materialStoredSource</code> 会把 URL 和 Text 清空后再存库；URL 与正文属于当前读取时重新取得的内容，不是台账身份。</p>
+<h3 id="22-队列状态机与领任务">2.2 队列、状态机与领任务</h3>
+<p><code>shared_material_items.state</code> 与 <code>shared_material_parses.state</code> 是两套相关状态：</p>
+<pre class="text"><code>item:  pending / stale / processing / ready / blocked / failed / unknown
+parse: pending / processing / ready / failed / unknown
+receipt: sending / unknown / received / invalid / rejected
+</code></pre>
+<p><code>claimSharedMaterialBatch</code> 的优先级：</p>
+<ol>
+<li><strong>terminal alias</strong>：电话事件里已有代表录音失败/取消/未知，当前只是别名，优先处理。</li>
+<li><strong>waiting</strong>：<code>qwen_wait_started_at</code> 有效且 scope hash 未变，说明在等同一个供应商容量。</li>
+<li><strong>ordinary</strong>：普通 <code>pending/stale</code>。</li>
+<li><strong>processing</strong>：租约过期的 <code>processing</code>。</li>
+</ol>
+<p>每层都是 <code>FOR UPDATE OF m SKIP LOCKED LIMIT $5</code>，批量最多 8。领取后 <code>next_check_at = now + 10 分钟</code>，避免同一批被反复抢。</p>
+<p><code>RunSharedMaterials</code> 还有两个约束：</p>
+<ul>
+<li><code>shared_material_control.paused</code> 是持久暂停开关；暂停只阻止新的付费预约，已保存结果仍可发布。</li>
+<li><code>capacity</code> 按 kind 控制并发；图片和音频分两条 lane 轮转，避免图片积压或音频占满槽位。</li>
+</ul>
+<p><code>processSharedMaterial</code> 单条超时 8 分钟，流程是：</p>
+<pre class="text"><code>读 item
+  → 检查是否被排除
+  → 图片走 processSharedImageMaterial
+  → 其他：
+       readMaterialSource（重新读当前来源）
+       → 资产复用 / 已有成功恢复
+       → 预检
+       → 预约 parse 与模型回执
+       → 调用模型
+       → 校验、保存 parse
+       → 发布 ready
+</code></pre>
+<p>失败映射：</p>
+<table>
+<thead>
+<tr class="header">
+<th>错误</th>
+<th>item 状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>material_paused</code></td>
+<td>保持 pending</td>
+<td>未付费的读取/预检可以完成，但不消费重试许可</td>
+</tr>
+<tr class="even">
+<td><code>model_outcome_unknown</code></td>
+<td>unknown</td>
+<td>请求可能已收费，不自动重发</td>
+</tr>
+<tr class="odd">
+<td><code>model_provider_rejected</code> / <code>audio_output_invalid</code></td>
+<td>failed</td>
+<td>明确失败，需要人工重试</td>
+</tr>
+<tr class="even">
+<td>其他</td>
+<td>blocked</td>
+<td>缺原件、格式、时长等条件</td>
+</tr>
+</tbody>
+</table>
+<h3 id="23-预检调用模型前先证明这份材料能读">2.3 预检：调用模型前先证明“这份材料能读”</h3>
+<p><code>sharedMaterialContentMetadata</code> 做这些检查：</p>
+<p><strong>文本</strong></p>
+<ul>
+<li><code>Text</code> 非空；</li>
+<li>长度 ≤ 240,000；</li>
+<li><code>ContentVersion</code> 必须等于文本的 SHA-256。</li>
+</ul>
+<p><strong>媒体</strong></p>
+<ul>
+<li>HEAD 请求 30 秒超时；</li>
+<li>状态码 200；</li>
+<li><code>Content-Length</code> 在范围内：
+<ul>
+<li>图片 ≤ 20 MiB；</li>
+<li>音视频 ≤ 2 GiB；</li>
+<li>其他 ≤ 64 MiB；</li>
+</ul></li>
+<li><code>ETag</code> 必须是 32 位十六进制；内容版本为 <code>oss:digest(etag, length)</code>；</li>
+<li>音频只读前 64 字节，且必须带 <code>If-Match</code>：
+<ul>
+<li>识别 AMR、WAV、FLAC、OGG、MP3、AAC、M4A、3GP；</li>
+<li>识别 <code>#!SILK_V3</code> 并拒绝，要求供应商转码；</li>
+<li>文件头不合法就不调用模型；</li>
+</ul></li>
+<li>视频时长缺失时读 MP4 <code>mvhd</code>，得到 <code>mp4_mvhd_metadata_seconds</code>；</li>
+<li>电话录音不足 5 秒直接跳过；</li>
+<li>时长必须在授权范围内。</li>
+</ul>
+<h3 id="24-共享解析同一媒体只成功解析一次">2.4 共享解析：同一媒体只成功解析一次</h3>
+<p>这是“有没有共享解析”的核心。</p>
+<p><strong>材料身份</strong></p>
+<pre class="text"><code>sharedMaterialID = UUIDv5(
+  "shared-material/" + digest(source_id, company_code, account_id, material_id)
+)
+</code></pre>
+<p>同一来源、同一公司、同一账号、同一 <code>v1:kind:id</code>，无论被哪个员工、哪次授权、哪个 URL 重新观察到，都指向同一条 <code>shared_material_items</code>。</p>
+<p><strong>资产身份</strong></p>
+<pre class="text"><code>sharedAssetIdentity = digest(
+  "shared-media-asset-v1",
+  source_id, company_code,
+  media_type, representation,
+  media_url_hash
+)
+</code></pre>
+<p><code>shared_material_assets.asset_key</code> 唯一。<code>media_url_hash</code> 是实际 URL 的 SHA-256；查询参数不同也算不同表示，不会被误当成同一文件。</p>
+<p><strong>复用流程</strong>（<code>reuseSharedAsset</code>）</p>
+<ol>
+<li>先按当前来源重新读一次 <code>MaterialSource</code>，确认 asset key 未变。</li>
+<li>加公共 advisory lock，确认 grant 未变、item revision/source_ref/binding revision 未变。</li>
+<li>查 <code>shared_material_assets</code>：
+<ul>
+<li>没有或 owner 就是自己 → 不复用；</li>
+<li><code>parse_id</code> 为空 → 不复用；</li>
+<li>自己已有独立付费结果 → 不复用，避免把旧结果藏到缓存指针后面；</li>
+<li>资产状态 <code>processing</code> → defer 5 秒；</li>
+<li>资产状态 <code>pending</code> 且判断为不可运行 → 标 <code>blocked + material_asset_prior_failure</code>，不制造新的付费请求；</li>
+<li>资产状态 <code>unknown</code> → <code>model_outcome_unknown</code>；</li>
+<li>资产状态 <code>ready</code> → 复用。</li>
+</ul></li>
+<li>复用时把当前 item 指向资产的 <code>parse_id</code>，写 <code>state=ready</code>，并 <code>dirtySharedMaterialTx</code> 通知依赖方。</li>
+</ol>
+<p><strong>复用的语义边界</strong>（<code>projectSharedAsset</code>）</p>
+<p>复用方拿到的是“媒体内在文本”，不是原记录的全部上下文：</p>
+<ul>
+<li>所有 <code>speaker</code> 改成 <code>unknown</code>；</li>
+<li><code>observations</code> 清空；</li>
+<li><code>gaps</code> 加 <code>shared_media_intrinsic_text_only</code>；</li>
+<li>原记录自己的 endpoint、客户、说话人注解不随资产复制；</li>
+<li>如果原解析是 <code>intrinsic_media_prompt</code>（不带来源身份的提示词），只保留 <code>scope=media_intrinsic</code> 的观察和合法的匿名 speaker 标签。</li>
+</ul>
+<p>所以“共享解析”共享的是<strong>同一文件的内容正文</strong>，不是“这个客户/这段关系的上下文”。</p>
+<h3 id="25-文本解析">2.5 文本解析</h3>
+<p>GetNote 文本不走多模态模型：</p>
+<ul>
+<li><code>model = "source_text"</code>；</li>
+<li>正文直接来自 <code>src.Text</code>；</li>
+<li>生成一个 <code>speaker=unknown</code> 的 segment；</li>
+<li>加缺口 <code>upstream_text_not_verified_speech</code>，因为上游文本可能是机器转写，不是已核实原话；</li>
+<li>文本上限 240,000 字符。</li>
+</ul>
+<h3 id="26-音视频解析">2.6 音视频解析</h3>
+<p>模型是 <code>qwen3.5-omni-flash</code>（<code>insightAudioModel</code>），通过 DashScope 兼容接口调用。请求体由 <code>sharedMaterialCurrentPayload</code> 构造。</p>
+<p><strong>提示词分三类</strong></p>
+<ul>
+<li>普通音频/微信语音：忠实逐字转写，不润色、不翻译、不猜说话人；</li>
+<li>微信通话：多人、打断、重叠，按自然话轮转写，匿名 <code>speaker_1/2/...</code> 只代表声音分组；</li>
+<li>电话录音：<code>sharedPhoneDetailPrompt</code>，完整转写 + 可听见的声音观察 + 听辨缺口；<code>callPolicy=11</code> 的提示词要求 observations 为空数组、只做转写（校验器没有硬性禁止非空，但保存与回放会按提示词版本处理）；</li>
+<li>图片/视频：见 2.8。</li>
+</ul>
+<p><strong>输出契约</strong></p>
+<pre class="json"><code>{
+  "segments": [{"speaker":"unknown","text":"原话"}],
+  "observations": [{"text":"观察","segment_indices":[0]}],
+  "gaps": ["听不清的缺口"]
+}
+</code></pre>
+<p><strong>调用与回执</strong></p>
+<ul>
+<li>流式 SSE，正文与 usage 有上限；</li>
+<li>每个付费请求在 <code>cos_insight_model_receipts</code> 里先写 <code>sending</code>；</li>
+<li>成功 <code>received</code>，格式错误 <code>invalid</code>，供应商拒绝 <code>rejected</code>，结果不明 <code>unknown</code>；</li>
+<li>回执保存原始返回和 transport 元信息；</li>
+<li>保存成功结果时写 <code>shared_material_parses.state=ready</code> 和 <code>annotations</code>；</li>
+<li>结果不能覆盖原消息；原消息仍在 DATA。</li>
+</ul>
+<p><strong>结果校验</strong>（<code>validateSharedMaterialResultBounds</code>）</p>
+<ul>
+<li>segments ≥ 1；</li>
+<li>segment 上限：普通 500，音视频扩展 10,000；</li>
+<li>observations ≤ 80，gaps ≤ 20；</li>
+<li>speaker 只允许 <code>unknown</code> / <code>speaker_1..4</code>；</li>
+<li>必须有非空正文；</li>
+<li>总字符上限：普通 20,000；音视频扩展 131,072；GetNote 文本 240,000；</li>
+<li>每个 observation 必须有 1–20 个有效 segment 索引，且索引不能越界；</li>
+<li>gap 每条 ≤ 1,000 字符。</li>
+</ul>
+<h3 id="27-电话通话双录音代表与别名">2.7 电话通话：双录音、代表与别名</h3>
+<p>电话比普通媒体多一层“通话事件”：</p>
+<ul>
+<li><code>sharedMaterialCallIdentity</code> 要求 <code>CallContext.Event.Status = paired</code>；</li>
+<li>事件必须正好有 2 个 <code>source_material_ids</code>，分别对应通话两端的录音；</li>
+<li><code>EventKey</code> 是 64 位哈希，且当前材料 ID 必须在两个 ID 中；</li>
+<li>服务端选一个 <code>representative_material_id</code> 作为代表录音；</li>
+<li>代表录音解析成功后，另一个录音作为 alias 复用代表解析，不重复付费；</li>
+<li>如果当前材料自己已有独立成功解析，优先恢复自己的结果，不抢占代表；</li>
+<li>代表录音失败/取消/未知时，别名不能新增付费解析，只能等待或保留缺口。</li>
+</ul>
+<p>这解决的是“同一通电话被两个员工同时录到”的重复计费问题，同时也保留了“另一份录音是来源证明，不是读取授权”的边界。</p>
+<h3 id="28-图片组与共享上下文">2.8 图片组与共享上下文</h3>
+<p>图片不是一张一张孤立解析。<code>processSharedImageMaterial</code> 会先向 DATA 请求图片上下文：</p>
+<pre class="text"><code>POST /internal/cos-insight/material-image-context
+{
+  grant, window, seed{ material_id, source_ref, expected_revision, binding_revision },
+  max_images: 6
+}
+</code></pre>
+<p>DATA 返回：</p>
+<pre class="text"><code>group_id, group_revision, context_revision,
+members[1..6], context[0..40], gaps
+</code></pre>
+<p>校验规则（<code>validateSharedImageContext</code>）：</p>
+<ul>
+<li>同一销售、同一来源账号、同一对端、同一公司、同一绑定；</li>
+<li>每张图都是 <code>wechat_image</code>；</li>
+<li>不跨当前时间窗；</li>
+<li>必须包含当前种子材料及其当前 revision；</li>
+<li>上下文消息必须同会话、同账号、同公司、同绑定，且有 record revision。</li>
+</ul>
+<p><strong>组输入</strong>（<code>sharedImageInput</code>）：</p>
+<ul>
+<li>每张图独立判断：已保存正文 → <code>cached_image_text</code>；可用新图 → <code>new_image</code>；同一组内重复 URL → <code>same_media_input</code>，只送一次视觉输入；</li>
+<li>已复用/不可用的图不发送，但仍保留坐标和缺口；</li>
+<li>上下文消息最多 40 条，只使用：
+<ul>
+<li>原聊天文本；</li>
+<li>已保存的媒体转写（<code>saved_transcript</code>）；</li>
+<li>不会为了上下文去新转写音频/视频；</li>
+</ul></li>
+<li>总输入 ≤ 384 KiB。</li>
+</ul>
+<p><strong>组提示词</strong>（<code>sharedImageGroupPayload</code>）：</p>
+<ol>
+<li>先逐张输出 <code>new_image_ids</code> 的独立正文：
+<ul>
+<li><code>scene_text</code>：该图直接可见画面；</li>
+<li><code>ocr_text</code>：该图可见文字；</li>
+<li>两者都空时给 <code>empty_reason</code>；</li>
+<li>不允许把某张图的唯一描述藏进组 summary。</li>
+</ul></li>
+<li>再做组解释：
+<ul>
+<li>每条 <code>interpretations</code> 必须用 <code>readable_refs</code> 指明依据层：
+<ul>
+<li><code>image_visual</code>：本次该图 scene_text</li>
+<li><code>image_ocr</code>：本次该图 ocr_text</li>
+<li><code>saved_image_text</code>：已有图文字</li>
+<li><code>source_message</code>：原聊天</li>
+<li><code>saved_media_text</code>：已有媒体转写</li>
+</ul></li>
+<li>没有正文的材料只能进 <code>missing_refs</code>，不能用来支持判断。</li>
+</ul></li>
+</ol>
+<p><strong>输出校验</strong>（<code>decodeSharedImageGroup</code>）：</p>
+<ul>
+<li>最多 6 张图；</li>
+<li>返回的 <code>images</code> 必须且只能覆盖 <code>new_image_ids</code>；</li>
+<li>每张图的 scene/OCR 长度 ≤ 80,000；</li>
+<li>组解释的 refs 必须对应实际有内容的层；</li>
+<li>无效的组解释不丢弃整组，只进 <code>unavailable_interpretations</code>，并清空 summary、加缺口；</li>
+<li>模型重复描述已保存/未提供的图片，只作为 <code>unused_image_descriptions</code>，不覆盖已有解析；</li>
+<li>原回执 ≤ 256 KiB。</li>
+</ul>
+<p><strong>结果落地</strong>：</p>
+<ul>
+<li>每张新图的事实写入自己的 <code>shared_material_parses.result</code>；</li>
+<li>组级结果写入 <code>shared_material_image_group_runs</code>；</li>
+<li>成员关系写入 <code>shared_material_image_group_members</code>；</li>
+<li>复用的图标记 <code>reused</code>，不重复计费。</li>
+</ul>
+<p>这就是项目里真正的“共享上下文解析”：<strong>同一会话、同一来源账号下最多 6 张图片 + 40 条聊天/已保存转写一起看，但每张图的正文仍独立保存，组解释必须分层引用。</strong></p>
+<h3 id="29-发布与消费者">2.9 发布与消费者</h3>
+<p><code>publishSharedMaterialReady</code> 只发布已经成功保存的解析：</p>
+<ul>
+<li>当前 grant 必须未变；</li>
+<li>parse 必须 <code>ready</code>；</li>
+<li>对图片组，还要求组内所有成员、回执、source revision 都一致，且没有 <code>sending/unknown</code>；</li>
+<li>发布后 <code>shared_material_items.state=ready</code>；</li>
+<li><code>recordSharedMaterialConsumers</code> 把 <code>material_id + parse_id + run_id + case_id</code> 写入 <code>shared_material_consumers</code>；</li>
+<li>材料变化时 <code>dirtySharedMaterialTx</code> 会把引用它的 case 标脏，等待重新观察/重算。</li>
+</ul>
+<p>消费者读取的是已保存的 parse，不会因为打开页面或刷新而重新调用模型。</p>
+<h3 id="210-解析层明确不做什么">2.10 解析层明确不做什么</h3>
+<ul>
+<li>不判断客户归属或商机阶段；</li>
+<li>不把 AI 说话人标签当成真实身份；</li>
+<li>不把图片描述当成客户发言；</li>
+<li>不把文件名当成文件正文；</li>
+<li>不用一次新解析覆盖旧消息或旧 parse；</li>
+<li>不在 Web 请求里同步调用模型；</li>
+<li>不在结果未知时自动换请求号重发。</li>
+</ul>
+<hr/>
+<h2 id="3-商机分析具体逻辑与会话判定">3. 商机分析：具体逻辑与会话判定</h2>
+<p>商机分析的主链路在 <code>knowledge-server/internal/relations</code>：</p>
+<ul>
+<li>运行与输入：<code>opportunity_matching.go</code>、<code>opportunity_match_source.go</code></li>
+<li>会话/上下文：<code>opportunity_match_source.go</code>、<code>opportunity_match_context.go</code></li>
+<li>身份：<code>opportunity_relationships.go</code>、<code>contact_match_*.go</code></li>
+<li>候选：<code>opportunity_match_candidates.go</code></li>
+<li>模型与校验：<code>opportunity_match_model.go</code>、<code>opportunity_match_activities_model.go</code></li>
+<li>发布：<code>opportunity_match_activities.go</code></li>
+<li>跟进：<code>opportunity_followups_query.go</code></li>
+<li>商机分析：<code>cos_insight_business.go</code>、<code>cos_insight_strict_schema.go</code></li>
+<li>记忆：<code>cos_insight_opportunity_memory*.go</code></li>
+</ul>
+<h3 id="31-运行与每日队列">3.1 运行与每日队列</h3>
+<p>一次商机匹配运行（<code>opportunity_communication_match_runs</code>）记录：</p>
+<pre class="text"><code>actor_id, sales_id, from_date, to_date,
+state, paused, version, next_date,
+days_total, days_done, total, processed, max_calls
+</code></pre>
+<p><code>work_mode</code> 主要是 <code>standard</code> / <code>backfill</code>；增量是请求上下文标记（<code>opportunityMatchIncremental</code>），不是一种持久 work_mode。每日队列 <code>opportunity_communication_match_day_queue</code> 按业务日期调度，避免一天失败拖垮全部。</p>
+<p><code>opportunityMatchPrepareDay</code> 的关键门槛：</p>
+<ul>
+<li>日期必须在运行范围与 <code>2026-08-01</code> 之后；</li>
+<li>每日事件第一页 <code>limit=50</code>；</li>
+<li>当天总数 &gt; 5000 → 413，<strong>不截断后继续分析</strong>；</li>
+<li>逐页读取，每页都核对：
+<ul>
+<li><code>scope.Revision</code> 未变；</li>
+<li><code>binding_revision</code> 未变；</li>
+<li><code>total</code> 未变；</li>
+</ul></li>
+<li>事件数必须等于总数，否则 <code>opportunity_match_source_changed</code>。</li>
+</ul>
+<p>这说明它把“当天完整范围”当成一个输入契约，而不是随便读几页就分析。</p>
+<h3 id="32-什么算同一个会话">3.2 什么算“同一个会话”</h3>
+<p>这是最容易说不清的地方。代码里其实有四个不同层次的“同一”：</p>
+<h4 id="321-data-会话30-分钟--同对象--同类型">3.2.1 DATA 会话：30 分钟 + 同对象 + 同类型</h4>
+<p><code>communicationDailySQLScoped</code> 的 session 定义：</p>
+<pre class="text"><code>同 business_date
+同 company_code
+同 account_id
+同 channel
+同 source
+同 peer_id
+同 time_basis
+同 session_kind
+且相邻事件间隔 ≤ 30 分钟
+</code></pre>
+<p>任一不满足就开新 session。<code>session_key</code> 由该段第一条 <code>event_key</code> 生成。</p>
+<p>所以：</p>
+<ul>
+<li>同一私聊隔 31 分钟 → 两个 session；</li>
+<li>群里的本人发言和他人发言 → <code>group_self</code> 与 <code>group_other</code>，两个 session；</li>
+<li>电话、微信通话、GetNote → 各自 session kind，不混。</li>
+</ul>
+<h4 id="322-分析输入包group--30-分钟--24-段12000-字">3.2.2 分析输入包：Group + 30 分钟 + 24 段/12000 字</h4>
+<p><code>opportunityMatchSourcePackets</code> 先按事件分组：</p>
+<pre class="text"><code>Group = digest(peer_id, 排序后的 object keys)
+</code></pre>
+<p>然后：</p>
+<ul>
+<li>同一 Group 内按 <code>occurred_at, event_key</code> 排序；</li>
+<li>如果当前事件时间比上一条早，或间隔 &gt; 30 分钟，<code>newSession = true</code>，flush 当前 packet；</li>
+<li>如果 packet 已有 24 个 source 或再加会超过 12,000 字符，也 flush；</li>
+<li>同一事件可以有多个 source（正文分段、媒体解析段）。</li>
+</ul>
+<p><code>packet.Model.Key</code>：</p>
+<pre class="text"><code>digest("opportunity-chunk-v1", sales_id, day, group, source_ids)
+</code></pre>
+<p>这保证同一批输入有稳定 key，但不会把不同日、不同对象、不同来源片段混成一个包。</p>
+<h4 id="323-原会话读取按-parent-anchor-整段读">3.2.3 原会话读取：按 parent anchor 整段读</h4>
+<p><code>opportunityMatchReadSourceGroup</code> 对 <code>reader.Dataset = wechat_event</code> 的事件：</p>
+<ul>
+<li>从 <code>AnchorID</code> 取 parent：<code>friend:&lt;friend_id&gt;</code> 或 <code>group:&lt;room_id&gt;</code>；</li>
+<li>用 <code>Dataset=wechat_messages, AnchorID=parent, Limit=50, MessageOrder=asc</code> 读整天该会话；</li>
+<li>最多 1000 页；</li>
+<li>只把“已登记事件”对应的记录附到事件上；</li>
+<li>如果某条已登记消息在本次读取中没返回，记缺口，不用预览代替原文；</li>
+<li>同一 binding + parent 只做一次遍历，而不是每条消息各读一次。</li>
+</ul>
+<p>这就是“同会话”在读取层的实现：<strong>以来源会话为锚点，整段读取，再按 record id 回填到事件。</strong></p>
+<h4 id="324-跨账号同一群消息event_key-与-semantic-key">3.2.4 跨账号同一群消息：event_key 与 semantic key</h4>
+<p>群消息可能被多个销售账号采到。两层去重：</p>
+<ol>
+<li><p><strong>投影层</strong>：<code>event_key</code> 使用</p>
+<pre class="text"><code>digest(kind, company, room_id, msg_svr_id, actor_id,
+       occurred_at, content_hash, native_type)
+</code></pre>
+<p>同一条群消息在不同账号下得到同一 event_key。</p></li>
+<li><p><strong>跟进/分析层</strong>：<code>insightFollowupEvidenceSemanticKey</code> 使用</p>
+<pre class="text"><code>group-event:digest(
+  source_id, company_code, group_id, actor_id,
+  occurred_at(UTC), kind, provenance, text
+)
+</code></pre>
+<p>但有一个保守规则：如果同一个账号下出现多次相同 key 的不同物理记录（record_id/event_key/ID 不同），说明内容相同但可能是两次真实发送，不能证明跨账号等价；此时该 key 被标记 ambiguous，回退为 source-specific key。</p></li>
+<li><p><strong>证据组</strong>：<code>insightFollowupModelProjection</code> 把同 key 的证据折叠成一组：</p>
+<ul>
+<li><code>evidence_ids</code> 保留全部；</li>
+<li><code>canonical_evidence_id</code> 取排序后第一个；</li>
+<li><code>provenance</code> 保留每个员工的来源证明；</li>
+<li>提示词明确“同一 key 只算一份内容，多员工账号是多条来源证明，不是多次业务行为”。</li>
+</ul></li>
+</ol>
+<h4 id="325-跟进事项activity_id-聚合">3.2.5 跟进事项：activity_id 聚合</h4>
+<p><code>opportunity_followups_query.go</code> 在活动层再做一次聚合：</p>
+<ul>
+<li>每个 activity 可能有多条 path（原始 proof、重新归属 assignment）；</li>
+<li><code>activity_status</code> 汇总 pending/protected；</li>
+<li><code>reconciled</code> 按 <code>activity_id</code> 开窗：
+<pre class="text"><code>任一 path pending → pending
+任一 path unknown → protected
+link_set 不一致 → conflict
+全部 matched/ambiguous 且 link_set 非空且一致 → ready
+全部 no_match/excluded → unassigned
+</code></pre></li>
+<li>只选 <code>group_state = ready</code> 的 activity；</li>
+<li><code>DISTINCT ON(activity_id)</code> 去掉同一活动的重复展示路径。</li>
+</ul>
+<p>所以“同一条业务事项”不是按文本相似度合并，而是按稳定的 <code>activity_id</code> 合并；<code>activity_id</code> 又来自 actor + sales + event_key + kind + evidence 的 UUIDv5。</p>
+<h3 id="33-输入组装target-与-context">3.3 输入组装：target 与 context</h3>
+<p><code>opportunityMatchPrepareDay</code> 把事件变成 <code>opportunityMatchSourceEvent</code>，再交给 <code>opportunityMatchSourcePackets</code>。</p>
+<p>每个 source 有：</p>
+<pre class="text"><code>ID, EventKey, RecordKey, OccurredAt, ActorID, ActorName,
+Text, Kind, ContentHash, Role, Participation,
+TimeBasis, CallDirection, DurationSeconds, Through
+</code></pre>
+<p><strong>target</strong></p>
+<ul>
+<li>本轮新分析内容；</li>
+<li>只有 target 能生成新事项、事实、关联；</li>
+<li>每个事项、事实、link 都必须至少引用一条 target 正文。</li>
+</ul>
+<p><strong>context</strong></p>
+<p><code>opportunityMatchAddContext</code> 会补背景：</p>
+<ul>
+<li>同 sales、同 day、同 object keys；</li>
+<li>与当前 packet 首尾时间相差 ≤ 2 小时；</li>
+<li>最多 4 条，总长 ≤ 2,000 字；</li>
+<li>只取长度 6–1,900 字的可用 source；</li>
+<li>排除 <code>media_placeholder</code>、<code>ai_annotation</code>、<code>conversation_context</code>、<code>excluded_internal</code>、<code>system</code>；</li>
+<li>文本前缀写明“同日同会话邻近原文，仅补充指代背景；不是本片段的新沟通”；</li>
+<li><code>Role=context</code>，<code>Kind=conversation_context</code>；</li>
+<li>加入后重新跑候选召回和 fingerprint。</li>
+</ul>
+<p><strong>长文</strong></p>
+<p><code>opportunityMatchAppendSource</code> 按 6000 字符拆段，每段重复来源标签；<code>opportunityMatchReadLongSource</code> 负责续读。</p>
+<p><strong>媒体</strong></p>
+<ul>
+<li>媒体正文为空 → <code>media_placeholder</code>，内容明确写“未知内容占位，非原话”；</li>
+<li>文件 → 只用文件名，标“文件内容未解析”；</li>
+<li>已有媒体解析 → <code>opportunityMatchAttachmentParts</code>：
+<ul>
+<li>只接受 <code>origin=saved_parse</code>；</li>
+<li>图片只取该图自己的 <code>scene_text</code> / <code>ocr_text</code>，不混入组解释；</li>
+<li>音频取 segments，说话人标签标“AI说话人标签未核实”；</li>
+<li>AI 观察单独作为 <code>ai_annotation</code>，不能当原话；</li>
+<li>没有可核对正文就记缺口，不猜。</li>
+</ul></li>
+</ul>
+<h3 id="34-身份核对">3.4 身份核对</h3>
+<p><code>opportunityContexts</code> 为每个 session/event 建立 <code>opportunityContext</code>：</p>
+<ul>
+<li><code>Relations</code>：已保存的联系人/客户匹配；</li>
+<li><code>Prospects</code>：潜在客户线索；</li>
+<li><code>Enterprises</code>：工商身份；</li>
+<li><code>Gaps</code>：身份缺口。</li>
+</ul>
+<p>身份来源：</p>
+<ol>
+<li><code>opportunitySavedMatches</code> 读 <code>contact_match_items</code> / <code>wechat_friend_match_items</code>，取最近一条 <code>result-&gt;candidates</code>，并优先人工 observation；</li>
+<li><code>crm_contact_sources</code> 提供已确认的联系人/客户对应和 binding revision；</li>
+<li><code>contactMatcher</code> 的模型提示词明确：
+<ul>
+<li>不读取聊天/通话正文；</li>
+<li>同号可能共享或误填，不能覆盖备注中的不同身份；</li>
+<li>只有精确完整号或微信号且无冲突才 high；</li>
+<li>弱同名不能 matched；</li>
+<li>所有输出都是建议。</li>
+</ul></li>
+</ol>
+<p>群聊还有一个额外规则：只使用“当前实际发送者”适用的关系；群成员关系本身只作线索，不代表该成员发言，也不代表整群归属一个客户。</p>
+<h3 id="35-候选商机召回">3.5 候选商机召回</h3>
+<p><code>opportunityMatchRecall</code> 从当前可见 COS 商机池召回，最多 48 个。</p>
+<p>打分：</p>
+<table>
+<thead>
+<tr class="header">
+<th>条件</th>
+<th>分值</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>命中客户</td>
+<td>+35</td>
+</tr>
+<tr class="even">
+<td>原话包含完整商机名称（名称字母/数字 ≥ 6）</td>
+<td>+90</td>
+</tr>
+<tr class="odd">
+<td>相关联系人每个</td>
+<td>+15</td>
+</tr>
+<tr class="even">
+<td>名称/说明词命中，每次</td>
+<td>+3，最多 10 次</td>
+</tr>
+<tr class="odd">
+<td>本人是负责人</td>
+<td>+4</td>
+</tr>
+<tr class="even">
+<td>本人是协作人</td>
+<td>+3</td>
+</tr>
+</tbody>
+</table>
+<p>硬门槛：</p>
+<pre class="text"><code>score &gt; 0
+且 (命中客户 或 完整商机名称)
+</code></pre>
+<p>负责人身份本身不能单独提名项目。排序优先客户命中，再按分数。</p>
+<p>如果召回超过 48 个，会加缺口：“候选召回较多，本批仅比较 48 个；不能据此排除其余商机”。如果正确项目没被召回，模型不可能选它。</p>
+<h3 id="36-模型提取与校验">3.6 模型提取与校验</h3>
+<p>模型：<code>deepseek-flash</code>，策略 <code>included-communication-activities-v2</code>。</p>
+<p>一次请求最多 4 个输入包。输出：</p>
+<pre class="json"><code>{"items":[{
+  "key":"输入key",
+  "state":"matched|no_match|ambiguous",
+  "reason":"中文依据或缺口",
+  "activities":[{
+    "kind":"procurement|quotation|order|delivery|service|other",
+    "title":"...",
+    "summary":"...",
+    "evidence":[{"source_id":"...","quote":"逐字原文"}],
+    "facts":[{"kind":"price|quantity|specification|date|condition|commitment|next_action|other","value":"...","evidence":[...]}],
+    "links":[{"opportunity_id":"候选ID","reason":"...","confidence":0.8,"evidence":[...]}],
+    "unknowns":["..."]
+  }]
+}]}
+</code></pre>
+<p>校验（<code>opportunityMatchActivitiesDecisionValid</code>）：</p>
+<ul>
+<li>每个 key 恰好一次；</li>
+<li><code>state</code> 只能是 matched/no_match/ambiguous；</li>
+<li>matched 必须至少一个 link；no_match 必须没有 link；ambiguous 必须有候选；</li>
+<li>每个 activity：
+<ul>
+<li>kind 合法；</li>
+<li>title ≤ 100 字，summary ≤ 300 字；</li>
+<li>evidence 1–16 条；</li>
+<li>facts/links/unknowns 各 ≤ 16；</li>
+<li>引用必须逐字出现在对应 source.text；</li>
+<li>事实 value 必须出现在该 fact 的一条 target 引用内；</li>
+<li>link 的 opportunity_id 必须在候选白名单；</li>
+<li>confidence ∈ [0,1]；</li>
+<li>同一个 activity 内不能重复 link 同一商机；</li>
+</ul></li>
+<li>空 activities 是合法的“已完成负向提取”，不是缺字段。</li>
+</ul>
+<h3 id="37-发布事项">3.7 发布事项</h3>
+<p><code>opportunityMatchActivityViews</code> 把模型草稿变成 <code>communication_activities</code>：</p>
+<pre class="text"><code>EventKey = digest(unique occurrence keys，不含 context)
+ID       = UUIDv5("opportunity-activity-v2",
+                  owner_actor_id, sales_id, EventKey, kind, evidence)
+fragment = digest(kind, sources)
+status   = "suggested"（有 link）或 "unassigned"
+nature   = "ai_inference"
+</code></pre>
+<p>发生时间：</p>
+<ul>
+<li><code>occurred_at</code> 取 target source 的最早时间；</li>
+<li><code>ended_at</code> 取最晚时间；</li>
+<li>context 不参与。</li>
+</ul>
+<p>参与者：</p>
+<ul>
+<li>每个 source 的 <code>actor_id + actor_name</code> 去重，角色 <code>observed_speaker</code>；</li>
+<li>追加来源销售 <code>source_owner</code>。</li>
+</ul>
+<p>链接：</p>
+<ul>
+<li>只写 customer 和 opportunity；</li>
+<li><code>communication_activity_links(object_kind, object_id)</code>；</li>
+<li><code>communication_activity_employees</code> 写销售关系；</li>
+<li><code>opportunity_communication_activity_proofs</code> 写：
+<ul>
+<li><code>item_id / run_id / batch_id / input_fingerprint / decision_hash</code></li>
+<li><code>proof</code> 保存 policy、objects、events、scope/binding revision、activity。</li>
+</ul></li>
+</ul>
+<p>发布前必须核对：</p>
+<pre class="text"><code>opportunity_communication_match_model_results
+  input_key + input_fingerprint + batch_id
+  state = succeeded
+  decision = 本次 decision
+</code></pre>
+<p>HTTP 200 不算成功；占位或未知请求不发布。</p>
+<h3 id="38-跟进投影">3.8 跟进投影</h3>
+<p><code>opportunity_followups_query.go</code> 只接受：</p>
+<ul>
+<li>proof policy = <code>included-communication-activities-v2</code>；</li>
+<li><code>followup_legacy = false</code>；</li>
+<li>activity occurred_at ≥ 2026-08-01。</li>
+</ul>
+<p>item admission 逐项检查：</p>
+<ul>
+<li>当前 run 是否属于请求的 owner/sales；</li>
+<li>item revision / original revision 是否当前；</li>
+<li><code>candidate_ids</code> 是否都在当前可见候选池；</li>
+<li><code>day</code> 是否在当前天集合；</li>
+<li><code>object_keys</code> 是否都在当前对象范围；</li>
+<li>群/internal 条件；</li>
+<li>模型结果 batch 是否成功、decision 哈希是否一致。</li>
+</ul>
+<p>path 分两种：</p>
+<ul>
+<li><code>original_path</code>：原始发布 proof；</li>
+<li><code>current</code>：后续 reassignment 结果。</li>
+</ul>
+<p><code>reconciled</code> 按 activity 汇总成：</p>
+<pre class="text"><code>pending / protected / conflict / ready / unassigned
+</code></pre>
+<p>只有 <code>ready</code> 进入展示。<code>ready</code> 的条件是：所有 path 都是 matched/ambiguous，且 link_set 一致且非空。</p>
+<p>这一步解决的是：</p>
+<ul>
+<li>同一事项被多次分析/重新归属时，不重复展示；</li>
+<li>有未决路径时不提前下结论；</li>
+<li>候选被权限缩小后，不展示越权商机。</li>
+</ul>
+<h3 id="39-商机综合分析">3.9 商机综合分析</h3>
+<p><code>prepareInsightFollowupStage</code> 把跟进证据准备成分析 manifest。</p>
+<p>限制：</p>
+<ul>
+<li>普通：128 paths / 64 events / 2 MiB packet / 180 KB manifest；</li>
+<li>记忆：256 paths / 256 events / 4 MiB packet / 2 MiB manifest。</li>
+</ul>
+<p>读取后：</p>
+<ul>
+<li>每个 path 重新核对 packet 与 event；</li>
+<li><code>cosFollowupEvidenceProof</code> 重新读当前来源，确认 revision；</li>
+<li>任一活动材料失败，整个 activity 从输入中移除，并加缺口；</li>
+<li>before/after 两次读 + 事务 fence，防止读取期间权限或来源变化。</li>
+</ul>
+<p><code>businessInsightInput</code> 只保留与当前商机有关的证据：</p>
+<ul>
+<li>有 <code>opportunity_relation</code> 且 opportunity_id 匹配、未 rejected；</li>
+<li>或 followup executor 的 manifest 允许；</li>
+<li>否则加缺口 <code>no_confirmed_or_cited_opportunity_communication_link</code>。</li>
+</ul>
+<p>节点：</p>
+<pre class="text"><code>stage / qualification / requirements / decision_roles /
+risk / contact_observations / actions / review
+</code></pre>
+<p>每个节点用严格 JSON Schema 工具 <code>submit_cos_insight</code>：</p>
+<ul>
+<li>evidence_id 只能是本次 snapshot 中的 ID；</li>
+<li>contact_id 只能来自当前联系人；</li>
+<li>current_stage 固定为当前阶段；</li>
+<li>suggested_stage 只能来自阶段目录；</li>
+<li>每个 claim 必须有逐字引文；</li>
+<li>证据不足可以 <code>insufficient</code>，不能编结论；</li>
+<li>不写回 COS。</li>
+</ul>
+<h3 id="310-增量记忆">3.10 增量记忆</h3>
+<p>记忆不是把所有历史聊天永久拼进提示词，而是带版本的业务分析结果。</p>
+<p><code>insightOpportunityMemorySources</code> 为每条证据生成语义 key 和 hash：</p>
+<ul>
+<li>普通来源：<code>evidence ID</code> + <code>digest(evidence)</code>；</li>
+<li>followup 来源：<code>insightFollowupEvidenceSemanticKey</code>，hash 包括 text/content_hash/kind/occurred_at/actor/provenance/record revision；</li>
+<li>群事件：<code>group-event:</code> key；</li>
+<li>business facts：<code>fact:&lt;id&gt;</code>；</li>
+<li>当前业务上下文：<code>business:context</code>。</li>
+</ul>
+<p><code>insightOpportunityMemoryPlan</code> 比较新旧 frontier：</p>
+<ul>
+<li><code>Changed</code>：hash 变了；</li>
+<li><code>Removed</code>：旧有但新没有；</li>
+<li><code>BaseVersion</code>：防止并发覆盖；</li>
+<li><code>FrontierHash</code> 与 <code>CurrentFrontierHash</code>：保存和核对；</li>
+<li>生成 <code>Previous</code>、<code>InvalidatedCodes</code>、<code>ReviewWork</code> 等。</li>
+</ul>
+<p>保存时：</p>
+<ul>
+<li><code>cos_opportunity_memory_heads</code> 存当前版本、run、观察/消费 revision、调度租约；</li>
+<li><code>cos_opportunity_memory_versions</code> 存版本、base_version、frontier、frontier_hash；</li>
+<li>没有变化时复用已有运行，不调用模型；</li>
+<li>新证据按 batch 增量：<code>matter-window-v1</code> 按已归属事项和精确会话的相邻时间组织，容量边界由模型输入预算决定，而不是固定条数；</li>
+<li>预算耗尽保留未处理范围，不标成全量完成；</li>
+<li>来源删除、退出范围、归属变化会 invalidate 旧结论。</li>
+</ul>
+<h3 id="311-一个完整案例">3.11 一个完整案例</h3>
+<p>虚构：销售甲（<code>u-1001</code>），微信账号 <code>wxid_sales_a</code>，客户 <code>wxid_client_b</code>。2026-12-08 10:12，客户发来一条微信语音“南场先按120套报价”。</p>
+<p><strong>第 1 步：原始行</strong></p>
+<pre class="text"><code>yunke_wechat_message:
+  id=88231, company_code=C001, wechat_id=wxid_sales_a,
+  talker=wxid_client_b, msg_type=34, is_from_me=false,
+  msg_time=2026-12-08T10:12:07+08:00, file_url=...
+</code></pre>
+<p><strong>第 2 步：投影观察</strong></p>
+<pre class="text"><code>observation_key = digest(wechat, C001, wxid_sales_a, 88231, original)
+event_key       = observation_key
+source_revision = digest(所有投影字段)
+</code></pre>
+<p><strong>第 3 步：每日会话</strong></p>
+<pre class="text"><code>session_key = sha256(scope, 2026-12-08, C001, wxid_sales_a,
+                     wechat, wechat_private, wxid_client_b,
+                     source_timestamp, private_chat, 该段第一条 event_key)
+</code></pre>
+<p><strong>第 4 步：材料坐标</strong></p>
+<pre class="text"><code>MaterialID = v1:wechat_voice:88231
+sharedMaterialID = UUIDv5("shared-material/" + digest(
+  yunke_warehouse, C001, wxid_sales_a, v1:wechat_voice:88231))
+</code></pre>
+<p><strong>第 5 步：解析</strong></p>
+<pre class="text"><code>preflight: HEAD/ETag/长度/音频头/时长
+model: qwen3.5-omni-flash
+parse.result.segments[0].text = "南场先按120套报价"
+</code></pre>
+<p><strong>第 6 步：输入包</strong></p>
+<pre class="text"><code>Group = digest(wxid_client_b, object keys)
+packet.Key = digest("opportunity-chunk-v1", u-1001, 2026-12-08, Group, source IDs)
+source.Role = "target"
+</code></pre>
+<p><strong>第 7 步：候选</strong></p>
+<pre class="text"><code>op-55 南场120套设备项目
+  customer_id=cu-3
+  命中客户 +35
+  名称“南场120套设备项目”完整出现 +90
+  → 进入候选
+</code></pre>
+<p><strong>第 8 步：模型</strong></p>
+<pre class="text"><code>activity:
+  kind=quotation
+  facts=[{kind:"quantity", value:"120套"}]
+  links=[{opportunity_id:"op-55", confidence:0.82}]
+</code></pre>
+<p><strong>第 9 步：发布</strong></p>
+<pre class="text"><code>EventKey = digest(unique occurrence keys)
+ID = UUIDv5("opportunity-activity-v2", actor, u-1001, EventKey, quotation, evidence)
+communication_activities(id, event_key, fragment_key, payload)
+communication_activity_links(activity_id, 'opportunity', 'op-55')
+opportunity_communication_activity_proofs(activity_id, run_id, proof)
+</code></pre>
+<p><strong>第 10 步：跟进</strong></p>
+<pre class="text"><code>followup ready:
+  activity_id=act-1
+  opportunity_id=op-55
+  peer_name=客户B
+  occurred_at=2026-12-08T10:12:07+08:00
+</code></pre>
+<p><strong>第 11 步：商机分析</strong></p>
+<pre class="text"><code>cos_insight_runs.input = 冻结的 op-55 证据
+cos_insight_results:
+  kind=requirements → 需求：南场120套报价
+  kind=risk         → 风险：交期未确认
+  kind=actions      → 建议：确认交期与库存
+</code></pre>
+<p><strong>第 12 步：记忆</strong></p>
+<pre class="text"><code>cos_opportunity_memory_heads:
+  opportunity_id=op-55, version=7, run_id=run-9
+cos_opportunity_memory_versions:
+  base_version=6,
+  frontier={ "src/88231": "h1...", "business:context": "h2..." },
+  frontier_hash=...
+</code></pre>
+<p>下一次同一商机有新语音时，frontier 里多一个 key；旧结论不重跑，只增量更新受影响的部分。</p>
+<hr/>
+<h2 id="4-阈值状态与表速查">4. 阈值、状态与表速查</h2>
+<h3 id="41-关键阈值">4.1 关键阈值</h3>
+<table>
+<thead>
+<tr class="header">
+<th>项目</th>
+<th style="text-align: right;">值</th>
+<th>代码</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>分析信息下限</td>
+<td style="text-align: right;">2026-01-01（北京时间）</td>
+<td><code>AnalysisInformationFloor()</code></td>
+</tr>
+<tr class="even">
+<td>商机沟通起点</td>
+<td style="text-align: right;">2026-08-01</td>
+<td><code>OpportunityCommunicationStart</code></td>
+</tr>
+<tr class="odd">
+<td>商机匹配每日输入上限</td>
+<td style="text-align: right;">5,000 条/天</td>
+<td><code>opportunityMatchPrepareDay</code></td>
+</tr>
+<tr class="even">
+<td>每日事件每页</td>
+<td style="text-align: right;">50</td>
+<td>同上</td>
+</tr>
+<tr class="odd">
+<td>原会话读取页数</td>
+<td style="text-align: right;">1,000 页</td>
+<td><code>opportunityMatchReadSourceGroup</code></td>
+</tr>
+<tr class="even">
+<td>消息正文分页</td>
+<td style="text-align: right;">8,000 字符/次</td>
+<td><code>opportunityMatchReadLongSource</code></td>
+</tr>
+<tr class="odd">
+<td>微信正文总上限</td>
+<td style="text-align: right;">1,000,000 字符</td>
+<td><code>communicationMessage.go</code></td>
+</tr>
+<tr class="even">
+<td>解析段拆分</td>
+<td style="text-align: right;">6,000 字符</td>
+<td><code>opportunityMatchAppendSource</code></td>
+</tr>
+<tr class="odd">
+<td>输入包来源数</td>
+<td style="text-align: right;">24</td>
+<td><code>opportunityMatchSourcePackets</code></td>
+</tr>
+<tr class="even">
+<td>输入包字符</td>
+<td style="text-align: right;">12,000</td>
+<td>同上</td>
+</tr>
+<tr class="odd">
+<td>会话边界</td>
+<td style="text-align: right;">30 分钟</td>
+<td><code>communicationDailySQLScoped</code> / packets</td>
+</tr>
+<tr class="even">
+<td>上下文补充</td>
+<td style="text-align: right;">同会话 ±2 小时、最多 4 条、2,000 字</td>
+<td><code>opportunityMatchAddContext</code></td>
+</tr>
+<tr class="odd">
+<td>候选商机</td>
+<td style="text-align: right;">48</td>
+<td><code>opportunityMatchRecall</code></td>
+</tr>
+<tr class="even">
+<td>模型批量输入</td>
+<td style="text-align: right;">1–4</td>
+<td><code>opportunityMatchModelInput</code></td>
+</tr>
+<tr class="odd">
+<td>事项/事实/链接/未知</td>
+<td style="text-align: right;">各 ≤ 16</td>
+<td><code>opportunityMatchActivitiesDecisionValid</code></td>
+</tr>
+<tr class="even">
+<td>共享文本保存</td>
+<td style="text-align: right;">240,000 字符</td>
+<td><code>validateSharedMaterialResultBounds</code></td>
+</tr>
+<tr class="odd">
+<td>音视频正文保存</td>
+<td style="text-align: right;">131,072 字符</td>
+<td>同上</td>
+</tr>
+<tr class="even">
+<td>音视频段数</td>
+<td style="text-align: right;">10,000</td>
+<td>同上</td>
+</tr>
+<tr class="odd">
+<td>图片组</td>
+<td style="text-align: right;">6 张图 / 40 条上下文 / 256 KiB 输出</td>
+<td><code>shared_material_image_group*.go</code></td>
+</tr>
+<tr class="even">
+<td>解析下次检查</td>
+<td style="text-align: right;">默认 10 分钟；图片快照用 grant 到期</td>
+<td><code>sharedMaterialNextCheck</code></td>
+</tr>
+<tr class="odd">
+<td>普通分析 paths/events</td>
+<td style="text-align: right;">128 / 64</td>
+<td><code>insightStagePreviewLimits</code></td>
+</tr>
+<tr class="even">
+<td>记忆 paths/events</td>
+<td style="text-align: right;">256 / 256</td>
+<td>同上</td>
+</tr>
+<tr class="odd">
+<td>普通 manifest</td>
+<td style="text-align: right;">180 KB</td>
+<td><code>insightStagePreviewMaxBytes</code></td>
+</tr>
+<tr class="even">
+<td>记忆 manifest</td>
+<td style="text-align: right;">2 MiB</td>
+<td>同上</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42-状态">4.2 状态</h3>
+<table>
+<thead>
+<tr class="header">
+<th>对象</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>item</td>
+<td>pending / stale / processing / ready / blocked / failed / unknown</td>
+</tr>
+<tr class="even">
+<td>parse</td>
+<td>pending / processing / ready / failed / unknown</td>
+</tr>
+<tr class="odd">
+<td>receipt</td>
+<td>sending / unknown / received / invalid / rejected</td>
+</tr>
+<tr class="even">
+<td>事项</td>
+<td>unassigned / suggested / matched / ambiguous / no_match</td>
+</tr>
+<tr class="odd">
+<td>跟进 activity</td>
+<td>pending / protected / conflict / ready / unassigned</td>
+</tr>
+<tr class="even">
+<td>解析可用性</td>
+<td>available_text / available_url / media_unavailable / original_image_required / duration_unknown / duration_probe_required / time_unknown / url_not_allowed / text_unavailable</td>
+</tr>
+</tbody>
+</table>
+<h3 id="43-核心表">4.3 核心表</h3>
+<table>
+<thead>
+<tr class="header">
+<th>层</th>
+<th>表</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>原始观察</td>
+<td><code>communication_observations</code>、<code>communication_projection_queue</code>、<code>communication_projection_state</code>、<code>communication_directory_profiles</code></td>
+</tr>
+<tr class="even">
+<td>材料台账</td>
+<td><code>shared_material_items</code>、<code>shared_material_parses</code>、<code>shared_material_assets</code>、<code>shared_material_image_group_runs</code>、<code>shared_material_image_group_members</code></td>
+</tr>
+<tr class="odd">
+<td>事项</td>
+<td><code>communication_activities</code>、<code>communication_activity_links</code>、<code>communication_activity_employees</code>、<code>opportunity_communication_activity_proofs</code></td>
+</tr>
+<tr class="even">
+<td>匹配运行</td>
+<td><code>opportunity_communication_match_runs</code>、<code>opportunity_communication_match_items</code>、<code>opportunity_communication_match_model_batches</code>、<code>opportunity_communication_match_model_results</code>、<code>opportunity_communication_match_day_queue</code></td>
+</tr>
+<tr class="odd">
+<td>跟进</td>
+<td><code>opportunity_communication_activity_assignments</code>、<code>opportunity_communication_activity_reassignments</code></td>
+</tr>
+<tr class="even">
+<td>商机分析</td>
+<td><code>cos_insight_cases</code>、<code>cos_insight_runs</code>、<code>cos_insight_results</code>、<code>cos_insight_model_receipts</code></td>
+</tr>
+<tr class="odd">
+<td>记忆</td>
+<td><code>cos_opportunity_memory_heads</code>、<code>cos_opportunity_memory_versions</code></td>
+</tr>
+<tr class="even">
+<td>身份</td>
+<td><code>employee_source_bindings</code>、<code>crm_contact_sources</code>、<code>contact_match_items</code>、<code>wechat_friend_match_items</code></td>
+</tr>
+<tr class="odd">
+<td>正式业务</td>
+<td><code>customers</code>、<code>contacts</code>、<code>opportunities</code></td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2 id="5-常见误解与排查">5. 常见误解与排查</h2>
+<table>
+<thead>
+<tr class="header">
+<th>看到什么</th>
+<th>不能得出什么</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>源表有记录</td>
+<td>已投影、已纳入、已解析或已匹配</td>
+</tr>
+<tr class="even">
+<td><code>file_url</code> 非空</td>
+<td>今天仍可访问</td>
+</tr>
+<tr class="odd">
+<td><code>media_asset_id</code> 非空</td>
+<td>媒体已解析；98 上该字段多为空</td>
+</tr>
+<tr class="even">
+<td>同一群消息被两个账号采到</td>
+<td>两条业务事项；投影层会按 event_key 合并</td>
+</tr>
+<tr class="odd">
+<td>同一个客户出现在两个销售微信里</td>
+<td>同一来源范围；账号绑定和权限仍分开</td>
+</tr>
+<tr class="even">
+<td>解析 <code>ready</code></td>
+<td>当前权限仍有效；发布时还要核 grant/来源</td>
+</tr>
+<tr class="odd">
+<td>模型引文逐字存在</td>
+<td>业务推理正确；引文只防编造</td>
+</tr>
+<tr class="even">
+<td><code>matched</code></td>
+<td>人工确认；它可能只是规则或模型建议</td>
+</tr>
+<tr class="odd">
+<td><code>no_match</code></td>
+<td>没有业务价值或一定该建新商机</td>
+</tr>
+<tr class="even">
+<td>页面刷新有旧分析</td>
+<td>今天所有来源仍有效；要核 revision/frontier</td>
+</tr>
+<tr class="odd">
+<td>跟进有一条 activity</td>
+<td>它一定已结算；还要看 path 状态是否 ready</td>
+</tr>
+</tbody>
+</table>
+<p>排查顺序建议：</p>
+<ol>
+<li>原始事实：采集、投影队列、<code>communication_observations</code> 是否有行。</li>
+<li>范围：员工绑定、对象纳入、日期窗、<code>2026-08-01</code> 下限。</li>
+<li>材料：<code>shared_material_items</code> 状态、<code>shared_material_parses</code> 回执、是否有 <code>sending/unknown</code>。</li>
+<li>事项：<code>opportunity_communication_match_items</code> 是否有输入包、模型 batch 是否成功、decision 是否通过校验。</li>
+<li>跟进：proof policy、item admission、candidate 可见性、path 是否 pending/protected/conflict。</li>
+<li>分析：<code>cos_insight_runs</code> 的 input_hash、结果 kind、是否有 <code>insufficient</code>。</li>
+<li>记忆：<code>frontier_hash</code>、<code>base_version</code>、是否无变化复用。</li>
+</ol>
+<hr/>
+<h2 id="6-代码索引">6. 代码索引</h2>
+<pre class="text"><code>projects/collection-server/internal/sourcehub/
+  communication_projection_worker.go     投影循环、初全量/增量
+  communication_projection_rows.go       7 类源表投影、event_key、source_revision
+  communication_projection_idempotence.go 变化比较
+  communication_daily.go                 绑定与每日读取入口
+  communication_daily_query.go           阅读锚点、reader、GetNote 时区
+  communication_daily_sessions.go        scoped/groups/session/30 分钟
+  communication_daily_objects.go         object_key/对象聚合
+  communication_message.go               富消息文档、block、preview
+  analysis_communication_browse.go       消息/目录/事件读取
+  material_sources_directory.go          材料目录与 ACL
+  material_sources_read.go               MaterialSource 投影与版本
+
+projects/knowledge-server/internal/relations/
+  shared_material_worker.go              队列、claim、process、状态机
+  shared_material_store.go               sharedMaterialID、observe、dirty
+  shared_material_model.go               预检、payload、调用、校验
+  shared_material_multimodal.go          图片/视频/语音提示词
+  shared_material_image_group_model.go   图片组提示词与解码
+  shared_material_image_group.go         图片组输入、复用、上下文
+  shared_material_asset.go               资产身份、复用、别名
+  shared_material_call_event.go          电话双录音、代表、别名
+  shared_material_publication.go         发布与回执完整性
+  shared_material_changes.go             DATA 变化通知
+  communication_transcript.go            原消息 + saved_parse 合流
+  opportunity_match_source.go            每日输入、会话读取、packet
+  opportunity_match_context.go           同日同会话 ±2 小时上下文
+  opportunity_match_candidates.go        候选召回与打分
+  opportunity_match_activities_model.go  模型输出契约与校验
+  opportunity_match_activities.go        事项发布、proof、links
+  opportunity_relationships.go           已保存身份匹配
+  contact_match_model.go                 身份匹配提示词
+  opportunity_followups_query.go         跟进 admission/reconcile
+  cos_insight_followup_stage.go          跟进 manifest 准备
+  cos_insight_followup_input.go          证据组与跨账号去重
+  cos_insight_business.go                分析节点与 business evidence
+  cos_insight_strict_schema.go           严格输出 schema
+  cos_insight_opportunity_memory.go      frontier 与增量
+  cos_insight_opportunity_memory_scheduler.go 记忆调度
+</code></pre>
+<hr/>
+<h2 id="7-一页总结">7. 一页总结</h2>
+<ul>
+<li><strong>原始事实层</strong>：供应商表先投影成 <code>communication_observations</code>；投影时生成 observation_key、event_key、source_revision，群消息用“公司+群+服务端消息 ID+发送者+时间+内容哈希”跨账号去重。</li>
+<li><strong>每日读取</strong>：按 event_key 合并、按 participation 定方向、按 30 分钟切 session、按 peer 聚合 object；文本按纯文本/富消息两套组装，媒体走 MaterialSource。</li>
+<li><strong>解析层</strong>：稳定 <code>sharedMaterialID</code> + 内容版本 + 资产哈希，保证同一媒体只成功解析一次；预检先证明地址/编码/时长；音视频用 Qwen Omni，图片用最多 6 图 + 40 条上下文的组解析；复用只共享内在正文，不共享来源身份上下文。</li>
+<li><strong>商机分析</strong>：按天读完整事件，按 Group/30 分钟/24 段/12000 字组包；身份只查已保存匹配，候选最多 48 个；DeepSeek 一次返回事项/事实/关联，后端逐字校验；事项按 activity_id 聚合，跟进按 path 结算，商机按节点分析，记忆按 frontier 增量。</li>
+<li><strong>贯穿始终</strong>：任何一层都不把“上一步的输出”直接当“下一步的事实”；每一层都重新核权限、版本和回执。</li>
+</ul>
+</article>
+  </main>
+</div>
+
+<button class="to-top" id="toTop" type="button" aria-label="回到顶部">↑</button>
+<script>
+(function(){
+  "use strict";
+  const STAGES = [{"n": "01", "label": "原始行", "color": "#0E6B5B", "art": "yunke_wechat_message.id = 88231", "input": "供应商返回的消息、通话、笔记记录。", "transform": "原样落库，保留公司、账号、对端、时间、类型、内容或文件地址。", "output": "一张源表里的一行原始事实。", "keys": "company_code + wechat_id + talker + id；GetNote 为 account_id + upstream_note_id。", "code": "src_yunke_warehouse.yunke_wechat_message · yunke_call_record · yunke_wechat_voice_call · src_getnote.getnote_note", "check": "行存在不等于已纳入、已解析或已匹配。时间、类型、发送方向都要逐列核对。"}, {"n": "02", "label": "观察", "color": "#0E6B5B", "art": "communication_observations", "input": "源表行。", "transform": "communicationProjectionNormalize：统一字段，生成 observation_key、event_key、source_revision。", "output": "一条归一化观察，带参与方向、内容类型和来源版本。", "keys": "observation_key = digest(kind, company, account, source_id, variant)；群消息 event_key = digest(company, room, msg_svr_id, actor, occurred_at, content_hash, native_type)。", "code": "communication_projection_rows.go · communication_projection_idempotence.go", "check": "采集时间、详情同步时间变化不改变 source_revision；群消息按跨账号公式合并。"}, {"n": "03", "label": "会话", "color": "#0E6B5B", "art": "event / session / object", "input": "归一化观察。", "transform": "按 event_key 合并；按 30 分钟切 session；按 peer 聚合 object。", "output": "每日事件、session_key、object_key、日历与汇总。", "keys": "session_key 含 session_scope_hash + 分区字段 + 该段第一条 event_key；object_key 含 session_scope_hash + source + peer。", "code": "communication_daily_sessions.go · communication_daily_objects.go", "check": "群本人发言与群他人发言是不同 session_kind；群对象只含 group_self。"}, {"n": "04", "label": "材料", "color": "#A35A17", "art": "MaterialSource → shared_material_*", "input": "媒体消息、电话录音、微信通话、GetNote 附件。", "transform": "目录读取 → 预检 → Qwen 解析 → 内容版本保存 → 资产复用。", "output": "MaterialSource、shared_material_items、shared_material_parses。", "keys": "MaterialID = v1:kind:id；sharedMaterialID = UUIDv5(source_id + company + account + material_id)；content_version。", "code": "material_sources_read.go · shared_material_worker.go · shared_material_asset.go", "check": "解析只读清材料；复用只共享内在正文，不共享来源身份上下文。"}, {"n": "05", "label": "事项", "color": "#A35A17", "art": "packet → communication_activities", "input": "文本原文、saved_parse、身份线索、候选商机。", "transform": "组包 target/context → DeepSeek 提取 → 逐字校验 → 发布事项/proof。", "output": "communication_activities、activity_links、activity_proofs。", "keys": "packet.Key + input_fingerprint；activity.ID = UUIDv5(actor, sales, event_key, kind, evidence)；event_key + fragment_key。", "code": "opportunity_match_source.go · opportunity_match_activities_model.go · opportunity_match_activities.go", "check": "引文逐字、商机 ID 在候选内、原回执成功；HTTP 200 不算发布成功。"}, {"n": "06", "label": "商机", "color": "#5A4A86", "art": "followup → cos_insight → memory", "input": "已发布事项、COS 当前事实、跟进路径。", "transform": "跟进 reconcile → 商机节点分析 → frontier 增量记忆。", "output": "需求/风险/GAP/行动建议；cos_opportunity_memory_heads/versions。", "keys": "activity_id；opportunity_id；base_version + frontier_hash。", "code": "opportunity_followups_query.go · cos_insight_business.go · cos_insight_opportunity_memory.go", "check": "只选 ready path；证据不足留空或 insufficient；不写正式阶段。"}];
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* wrap tables */
+  document.querySelectorAll(".doc table").forEach(t => {
+    const w = document.createElement("div");
+    w.className = "table-wrap";
+    w.tabIndex = 0;
+    w.setAttribute("aria-label", "表格，可横向滚动");
+    t.parentNode.insertBefore(w, t);
+    w.appendChild(t);
+  });
+
+  /* sequence */
+  const chain = document.getElementById("chain");
+  const detail = document.getElementById("seqDetail");
+  const playBtn = document.getElementById("playBtn");
+  let current = 0, timer = null;
+
+  chain.innerHTML = STAGES.map((s,i) => `
+    <li style="--c:${s.color}">
+      <button type="button" data-i="${i}" aria-current="${i===0}" aria-controls="seqDetail">
+        <span class="n">${s.n}</span>
+        <span class="label">${s.label}</span>
+        <span class="art">${s.art}</span>
+      </button>
+    </li>`).join("");
+
+  function render(i){
+    current = i;
+    const s = STAGES[i];
+    chain.querySelectorAll("button").forEach((b,j) => b.setAttribute("aria-current", j===i ? "true" : "false"));
+    detail.style.setProperty("--c", s.color);
+    detail.innerHTML = `
+      <div class="sd-head">
+        <span class="sd-num" style="--c:${s.color}">${s.n}</span>
+        <h3>${s.label}</h3>
+        <span class="sd-art">${s.art}</span>
+      </div>
+      <div class="sd-grid">
+        <div class="sd-item"><span>输入</span><p>${s.input}</p></div>
+        <div class="sd-item"><span>转换</span><p>${s.transform}</p></div>
+        <div class="sd-item"><span>输出</span><p>${s.output}</p></div>
+        <div class="sd-item"><span>连接键</span><p><code>${s.keys}</code></p></div>
+        <div class="sd-item"><span>代码</span><p><code>${s.code}</code></p></div>
+        <div class="sd-item"><span>要核什么</span><p>${s.check}</p></div>
+      </div>`;
+  }
+  chain.addEventListener("click", e => {
+    const b = e.target.closest("button[data-i]");
+    if(!b) return;
+    stop();
+    render(Number(b.dataset.i));
+  });
+  function stop(){
+    if(timer){ clearInterval(timer); timer = null; playBtn.textContent = "播放"; }
+  }
+  function play(){
+    if(timer){ stop(); return; }
+    if(reduce){ render(0); return; }
+    let i = current;
+    playBtn.textContent = "暂停";
+    timer = setInterval(() => {
+      i = (i + 1) % STAGES.length;
+      render(i);
+      if(i === STAGES.length - 1){
+        clearInterval(timer); timer = null; playBtn.textContent = "重播";
+      }
+    }, 2200);
+  }
+  playBtn.addEventListener("click", () => {
+    if(playBtn.textContent === "重播"){ render(0); playBtn.textContent = "播放"; play(); return; }
+    if(timer){ stop(); return; }
+    play();
+  });
+  render(0);
+
+  /* toc active */
+  const headings = Array.from(document.querySelectorAll(".doc h2[id], .doc h3[id]"));
+  const links = Array.from(document.querySelectorAll(".toc a"));
+  const byId = new Map();
+  links.forEach(a => {
+    const id = decodeURIComponent(a.getAttribute("href").slice(1));
+    if(!byId.has(id)) byId.set(id, []);
+    byId.get(id).push(a);
+  });
+  let active = [];
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if(!en.isIntersecting) return;
+      const arr = byId.get(en.target.id);
+      if(!arr || (active.length === arr.length && arr.every(a => active.includes(a)))) return;
+      active.forEach(a => a.classList.remove("active"));
+      active = arr;
+      arr.forEach(a => a.classList.add("active"));
+      const side = arr.find(a => a.closest(".sidebar"));
+      if(side){
+        const nav = side.closest("nav");
+        const r = side.getBoundingClientRect(), nr = nav.getBoundingClientRect();
+        if(r.top < nr.top + 8 || r.bottom > nr.bottom - 8) nav.scrollTop += r.top - nr.top - 24;
+      }
+    });
+  }, {rootMargin:"-8% 0px -78% 0px", threshold:0});
+  headings.forEach(h => io.observe(h));
+
+  /* progress */
+  const bar = document.getElementById("progressBar");
+  const toTop = document.getElementById("toTop");
+  function onScroll(){
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const p = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+    bar.style.width = (p * 100) + "%";
+    toTop.classList.toggle("show", window.scrollY > 600);
+  }
+  window.addEventListener("scroll", onScroll, {passive:true});
+  onScroll();
+  toTop.addEventListener("click", () => window.scrollTo({top:0, behavior: reduce ? "auto" : "smooth"}));
+
+  /* mobile toc: close after click */
+  document.querySelectorAll(".mobile-toc .toc a").forEach(a => {
+    a.addEventListener("click", () => {
+      const d = a.closest("details");
+      if(d) d.open = false;
+    });
+  });
+})();
+</script>
+</body>
+</html>

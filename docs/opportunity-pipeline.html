@@ -1,0 +1,1249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>SYD-EOS 商机链路 · 元数据与串联机制</title>
+<style>
+  :root{
+    color-scheme: light;
+    --paper:#F1F4F2;
+    --surface:#FBFCFB;
+    --surface-2:#F6F8F7;
+    --ink:#12201D;
+    --muted:#5D6C68;
+    --faint:#83908C;
+    --line:#CBD6D2;
+    --line-strong:#A9B8B3;
+    --teal:#0E6B5B;
+    --teal-soft:#E3EFEB;
+    --amber:#A85A14;
+    --amber-soft:#F6E8D8;
+    --violet:#5A4A86;
+    --violet-soft:#ECE8F4;
+    --red:#9B3B34;
+    --serif:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,"Songti SC","STSong","Noto Serif CJK SC",serif;
+    --sans:"Avenir Next","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono","Courier New",monospace;
+    --shadow:0 24px 60px rgba(18,32,29,.16);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;
+    background-color:var(--paper);
+    background-image:
+      linear-gradient(rgba(18,32,29,.035) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(18,32,29,.035) 1px,transparent 1px);
+    background-size:32px 32px;
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:15px;
+    line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font:inherit;color:inherit}
+  code{font-family:var(--mono)}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+  .masthead{padding:38px 0 18px;border-bottom:1px solid var(--line-strong)}
+  .kicker{
+    display:flex;align-items:center;gap:10px;
+    font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--teal);
+    text-transform:uppercase;
+  }
+  .kicker::before{content:"";width:26px;height:1px;background:var(--teal)}
+  h1{
+    margin:16px 0 10px;
+    font-family:var(--serif);
+    font-size:clamp(30px,5.2vw,52px);
+    line-height:1.12;
+    font-weight:600;
+    letter-spacing:-.015em;
+    max-width:19ch;
+  }
+  .dek{max-width:62ch;margin:0;color:var(--muted);font-size:15.5px}
+  .hero-chain{
+    margin:22px 0 4px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+    font-family:var(--mono);font-size:11px;
+  }
+  .hero-chain button{
+    border:1px solid var(--line);background:var(--surface);border-radius:2px;
+    padding:5px 8px;cursor:pointer;transition:border-color .15s,background .15s;
+  }
+  .hero-chain button:hover,.hero-chain button:focus-visible{border-color:var(--teal);background:var(--teal-soft)}
+  .hero-chain i{color:var(--faint);font-style:normal}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px;font-size:12px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .dot.teal{background:var(--teal)} .dot.amber{background:var(--amber)} .dot.violet{background:var(--violet)} .dot.red{background:var(--red)}
+
+  nav.tabs{
+    display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:30;background:rgba(241,244,242,.94);
+    backdrop-filter:blur(8px);margin-top:6px;
+  }
+  .tab{
+    appearance:none;border:0;background:none;padding:14px 14px 12px;cursor:pointer;
+    font-size:13.5px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap;
+  }
+  .tab:hover{color:var(--ink)}
+  .tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+  main{padding:10px 0 80px}
+  .view{display:none;animation:fade .22s ease}
+  .view.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+  .view-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:10px;padding:24px 0 6px}
+  .view-head h2{margin:0;font-family:var(--serif);font-size:24px;font-weight:600}
+  .view-head p{margin:0;color:var(--muted);font-size:12.5px;max-width:60ch}
+  .hint{font-size:12px;color:var(--faint)}
+
+  /* ---------- pipeline ---------- */
+  .stages{position:relative;margin-top:8px}
+  .stages::before{content:"";position:absolute;left:17px;top:14px;bottom:18px;width:1px;background:var(--line)}
+  .stage{
+    display:grid;grid-template-columns:64px minmax(0,1fr);gap:18px;
+    padding:20px 0;border-top:1px solid var(--line);
+  }
+  .stage:first-child{border-top:0}
+  .stage-head{position:relative}
+  .stage-num{
+    width:34px;height:34px;border-radius:50%;background:var(--paper);
+    border:1px solid var(--line);display:grid;place-items:center;
+    font-family:var(--mono);font-size:11px;font-weight:700;color:var(--stage);
+    position:relative;z-index:1;
+  }
+  .stage-title{margin:12px 0 2px;font-family:var(--serif);font-size:19px;line-height:1.2;font-weight:600}
+  .stage-sub{margin:0;font-size:11.5px;line-height:1.45;color:var(--muted)}
+  .stage-body{display:flex;flex-direction:column;gap:9px;min-width:0}
+  .node{
+    text-align:left;background:var(--surface);border:1px solid var(--line);
+    border-left:3px solid var(--stage);border-radius:3px;padding:12px 14px 11px;
+    cursor:pointer;transition:border-color .15s,transform .15s,background .15s,opacity .15s;
+    display:block;width:100%;
+  }
+  .node:hover,.node:focus-visible{border-color:var(--line-strong);border-left-color:var(--stage);transform:translateY(-1px);background:#fff;outline:none}
+  .node.is-related{background:#fff;border-color:var(--stage)}
+  .node.is-dim{opacity:.32}
+  .node-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .node-title{font-weight:600;font-size:14px;line-height:1.35}
+  .node-type{
+    flex:none;font-family:var(--mono);font-size:9.5px;letter-spacing:.04em;
+    color:var(--stage);background:var(--stage-soft);padding:3px 5px;border-radius:2px;
+    text-transform:uppercase;
+  }
+  .node-summary{display:block;margin-top:5px;font-size:12.5px;color:var(--muted);line-height:1.55}
+  .node-tables{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+  .tag{
+    font-family:var(--mono);font-size:10px;color:var(--stage);
+    background:var(--stage-soft);padding:2px 5px;border-radius:2px;
+  }
+
+  /* ---------- sequence ---------- */
+  .seq-controls{display:flex;align-items:center;gap:12px;padding:18px 0 6px;position:sticky;top:47px;z-index:20;background:rgba(241,244,242,.95)}
+  .btn{
+    appearance:none;border:1px solid var(--line-strong);background:var(--surface);
+    border-radius:3px;padding:8px 13px;font-size:12.5px;cursor:pointer;transition:background .15s,border-color .15s;
+  }
+  .btn:hover{border-color:var(--ink);background:#fff}
+  .btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .btn.primary:hover{background:#1d322e}
+  .progress{flex:1;height:2px;background:var(--line);position:relative;overflow:hidden}
+  .progress b{position:absolute;inset:0 auto 0 0;width:0;background:var(--teal);transition:width .35s ease}
+  .seq{list-style:none;margin:14px 0 0;padding:0;position:relative}
+  .seq::before{content:"";position:absolute;left:15px;top:8px;bottom:8px;width:1px;background:var(--line)}
+  .step{position:relative;padding:0 0 10px 44px;transition:opacity .25s}
+  .step::before{
+    content:"";position:absolute;left:8px;top:20px;width:15px;height:15px;border-radius:50%;
+    background:var(--paper);border:1px solid var(--line-strong);z-index:1;transition:background .2s,border-color .2s;
+  }
+  .step.is-visible::before{background:var(--teal);border-color:var(--teal)}
+  .step .step-card{
+    border:1px solid transparent;border-radius:3px;padding:10px 12px;background:transparent;
+    transition:background .2s,border-color .2s;
+  }
+  .step.is-visible .step-card{background:var(--surface);border-color:var(--line)}
+  .step.is-active .step-card{border-color:var(--teal);background:#fff}
+  .step-route{font-family:var(--mono);font-size:10.5px;color:var(--teal);letter-spacing:.02em}
+  .step-route i{color:var(--faint);font-style:normal;margin:0 5px}
+  .step-title{margin:2px 0 3px;font-size:14px;font-weight:600}
+  .step-detail{font-size:12.5px;color:var(--muted);line-height:1.55}
+  .step-tables{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+  .step-tables span{font-family:var(--mono);font-size:9.5px;border:1px solid var(--line);color:var(--muted);padding:2px 4px;border-radius:2px}
+
+  /* ---------- tables ---------- */
+  .field-map{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 18px}
+  .field-map span{
+    font-size:11px;border:1px solid var(--line);background:var(--surface);
+    padding:5px 8px;border-radius:2px;color:var(--muted);
+  }
+  .field-map b{color:var(--ink);font-weight:600}
+  .table-tools{position:sticky;top:47px;z-index:20;background:rgba(241,244,242,.96);padding:10px 0 10px;border-bottom:1px solid var(--line)}
+  .search-row{display:flex;gap:8px;align-items:center}
+  input[type="search"]{
+    flex:1;min-width:0;border:1px solid var(--line-strong);border-radius:3px;background:var(--surface);
+    padding:9px 11px;font:13px var(--sans);color:var(--ink);outline:none;
+  }
+  input[type="search"]:focus{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-soft)}
+  .count{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+  .chip{
+    border:1px solid var(--line);background:transparent;border-radius:2px;padding:4px 8px;
+    font-size:11.5px;color:var(--muted);cursor:pointer;
+  }
+  .chip:hover{border-color:var(--line-strong);color:var(--ink)}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+  .table-list{display:flex;flex-direction:column;gap:9px;margin-top:14px}
+  .table-card{
+    background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:13px 14px;
+  }
+  .table-card[hidden]{display:none}
+  .tc-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+  .tc-name{font-family:var(--mono);font-size:13px;font-weight:600;letter-spacing:-.01em}
+  .tc-meta{display:flex;gap:6px;flex-wrap:wrap}
+  .badge{font-family:var(--mono);font-size:9.5px;padding:2px 5px;border-radius:2px;border:1px solid var(--line);color:var(--muted)}
+  .badge.db{background:var(--surface-2)}
+  .badge.dom{background:var(--teal-soft);border-color:transparent;color:var(--teal)}
+  .tc-role{font-size:12.5px;color:var(--muted);margin:4px 0 8px}
+  .fields{display:flex;flex-wrap:wrap;gap:4px}
+  .field{
+    display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);
+    background:#fff;border-radius:2px;padding:2px 5px;font-size:10.5px;
+  }
+  .field code{font-size:10.5px}
+  .field em{font-style:normal;color:var(--faint);font-size:9.5px}
+  .field b{font-family:var(--mono);font-size:8.5px;font-weight:600;padding:1px 3px;border-radius:2px}
+  .field b.pk{background:var(--violet-soft);color:var(--violet)}
+  .field b.fk{background:var(--amber-soft);color:var(--amber)}
+  .tc-keys,.tc-note{margin:7px 0 0;font-size:11.5px;color:var(--muted)}
+  .tc-keys code,.tc-note code{color:var(--ink)}
+  .empty{padding:30px 0;text-align:center;color:var(--faint);font-size:13px}
+
+  /* ---------- trace ---------- */
+  .chain{display:flex;flex-direction:column;gap:0;margin:18px 0 20px;position:relative}
+  .chain::before{content:"";position:absolute;left:23px;top:18px;bottom:18px;width:1px;background:var(--line-strong)}
+  .chain-step{
+    display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;
+    background:none;border:0;text-align:left;padding:7px 0;cursor:pointer;position:relative;z-index:1;
+  }
+  .chain-num{
+    width:30px;height:30px;border-radius:50%;background:var(--paper);border:1px solid var(--line-strong);
+    display:grid;place-items:center;font-family:var(--mono);font-size:11px;color:var(--muted);
+    transition:background .18s,border-color .18s,color .18s;
+  }
+  .chain-step[aria-current="true"] .chain-num{background:var(--teal);border-color:var(--teal);color:#fff}
+  .chain-body{border:1px solid transparent;border-radius:3px;padding:8px 11px;transition:background .18s,border-color .18s}
+  .chain-step:hover .chain-body{border-color:var(--line);background:var(--surface)}
+  .chain-step[aria-current="true"] .chain-body{background:#fff;border-color:var(--teal)}
+  .chain-label{font-size:13.5px;font-weight:600;line-height:1.3}
+  .chain-art{display:block;font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:2px;word-break:break-word}
+
+  .trace-detail{
+    background:var(--surface);border:1px solid var(--line);border-radius:3px;overflow:hidden;
+  }
+  .td-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+  .td-head h3{margin:0;font-family:var(--serif);font-size:19px;font-weight:600}
+  .td-head span{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+  .td-grid{display:grid;grid-template-columns:1fr;gap:0}
+  .td-row{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;padding:11px 16px;border-top:1px solid var(--line)}
+  .td-row:first-child{border-top:0}
+  .td-k{font-family:var(--mono);font-size:10.5px;color:var(--faint);letter-spacing:.03em}
+  .td-v{font-size:12.5px;line-height:1.6;min-width:0}
+  .td-v code{background:var(--surface-2);border:1px solid var(--line);border-radius:2px;padding:1px 4px;font-size:11px;word-break:break-word}
+  .td-actions{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:var(--surface-2)}
+
+  .keys-table{width:100%;border-collapse:collapse;margin-top:14px;font-size:11.5px}
+  .keys-table th,.keys-table td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  .keys-table th{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;color:var(--faint);font-weight:600;text-transform:uppercase}
+  .keys-table code{font-size:10.5px;background:var(--surface-2);padding:1px 4px;border-radius:2px;word-break:break-word}
+  .keys-table tr:last-child td{border-bottom:0}
+
+  .note-box{
+    border-left:3px solid var(--amber);background:var(--amber-soft);
+    padding:10px 12px;border-radius:0 3px 3px 0;font-size:12px;color:#6b3c0f;margin:14px 0;
+  }
+  .note-box b{color:#4f2c0a}
+
+  /* ---------- sheet ---------- */
+  .backdrop{
+    position:fixed;inset:0;background:rgba(18,32,29,.34);opacity:0;pointer-events:none;
+    transition:opacity .2s;z-index:60;
+  }
+  .backdrop.open{opacity:1;pointer-events:auto}
+  .sheet{
+    position:fixed;left:50%;bottom:0;transform:translate(-50%,102%);
+    width:min(760px,100%);max-height:84vh;overflow:auto;background:var(--paper);
+    border:1px solid var(--line-strong);border-bottom:0;border-radius:6px 6px 0 0;
+    box-shadow:var(--shadow);z-index:70;transition:transform .26s cubic-bezier(.2,.8,.2,1);
+  }
+  .sheet.open{transform:translate(-50%,0)}
+  .sheet-head{
+    position:sticky;top:0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+    padding:16px 18px 12px;background:var(--paper);border-bottom:1px solid var(--line);z-index:1;
+  }
+  .sheet-head h3{margin:0;font-family:var(--serif);font-size:21px;font-weight:600}
+  .sheet-meta{margin:3px 0 0;font-family:var(--mono);font-size:10.5px;color:var(--muted);word-break:break-word}
+  .close{
+    flex:none;border:1px solid var(--line-strong);background:var(--surface);border-radius:2px;
+    width:30px;height:30px;cursor:pointer;font-size:16px;line-height:1;display:grid;place-items:center;
+  }
+  .close:hover{border-color:var(--ink)}
+  .sheet-body{padding:16px 18px 26px}
+  .sheet-body h4{margin:16px 0 6px;font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--faint);text-transform:uppercase}
+  .sheet-body h4:first-child{margin-top:0}
+  .sheet-body p{margin:0 0 8px;font-size:13px;line-height:1.65}
+  .sheet-body .fields{margin-top:2px}
+  .sheet-body ul{margin:0;padding-left:18px;font-size:12.5px;color:var(--muted)}
+  .sheet-body li{margin:3px 0}
+  .code-block{
+    font-family:var(--mono);font-size:11px;background:var(--surface);border:1px solid var(--line);
+    border-radius:3px;padding:9px 10px;white-space:pre-wrap;word-break:break-word;color:var(--ink);
+  }
+
+  @media (max-width:640px){
+    .wrap{padding:0 15px}
+    .masthead{padding-top:26px}
+    .stages::before{display:none}
+    .stage{grid-template-columns:1fr;gap:8px}
+    .stage-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+    .stage-num{width:26px;height:26px;font-size:10px}
+    .stage-title{margin:0;font-size:17px}
+    .stage-sub{flex-basis:100%;margin-top:2px}
+    .seq-controls{top:44px}
+    .table-tools{top:44px}
+    .td-row{grid-template-columns:1fr;gap:3px}
+    .td-k{font-size:9.5px}
+    .keys-table{font-size:10.5px}
+    .keys-table th:nth-child(3),.keys-table td:nth-child(3){display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <div class="kicker">SYD-EOS / 商机链路</div>
+    <h1>从一条微信，到一条有证据的商机判断</h1>
+    <p class="dek">原始记录、材料坐标、解析资产、沟通事项、商机记忆分别保存。它们不靠一张大表串起来，而是靠一组稳定坐标逐段复核。点开任意节点，可以看到它读哪些字段、由哪段代码负责。</p>
+    <div class="hero-chain" aria-label="链路坐标">
+      <button data-jump="trace" data-step="0">原始行</button><i>→</i>
+      <button data-jump="trace" data-step="1">来源坐标</button><i>→</i>
+      <button data-jump="trace" data-step="2">材料与解析</button><i>→</i>
+      <button data-jump="trace" data-step="3">沟通事件</button><i>→</i>
+      <button data-jump="trace" data-step="4">输入包</button><i>→</i>
+      <button data-jump="trace" data-step="5">事项与链接</button><i>→</i>
+      <button data-jump="trace" data-step="6">商机记忆</button>
+    </div>
+    <div class="legend">
+      <span><i class="dot teal"></i>来源事实 / 受控读取</span>
+      <span><i class="dot amber"></i>模型解析 / 推断</span>
+      <span><i class="dot violet"></i>正式业务 / 记忆</span>
+      <span><i class="dot red"></i>缺口与风险</span>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs wrap" role="tablist" aria-label="视图">
+  <button class="tab" role="tab" data-view="pipeline" aria-selected="true">全链路</button>
+  <button class="tab" role="tab" data-view="sequence" aria-selected="false">时序图</button>
+  <button class="tab" role="tab" data-view="tables" aria-selected="false">表结构</button>
+  <button class="tab" role="tab" data-view="trace" aria-selected="false">串联机制</button>
+</nav>
+
+<main class="wrap">
+
+  <!-- ========== PIPELINE ========== -->
+  <section class="view active" id="view-pipeline" role="tabpanel" aria-label="全链路">
+    <div class="view-head">
+      <div>
+        <h2>六段链路，三种颜色</h2>
+        <p>青色是事实与受控读取，琥珀色是模型解析与推断，紫色是正式业务与记忆。鼠标悬停任一节点，会亮起与它相关的节点。</p>
+      </div>
+      <span class="hint">点击节点看字段与代码</span>
+    </div>
+    <div class="stages" id="stageList"></div>
+  </section>
+
+  <!-- ========== SEQUENCE ========== -->
+  <section class="view" id="view-sequence" role="tabpanel" aria-label="时序图">
+    <div class="view-head">
+      <div>
+        <h2>一次分析的时序</h2>
+        <p>从采集落表到 COS 展示，共十二步。每一步都先核权限、版本和回执，再进入下一步。</p>
+      </div>
+      <span class="hint">可播放</span>
+    </div>
+    <div class="seq-controls">
+      <button class="btn primary" id="playBtn" type="button">播放链路</button>
+      <div class="progress" aria-hidden="true"><b id="progressBar"></b></div>
+      <span class="count" id="seqCount">0 / 12</span>
+    </div>
+    <ol class="seq" id="seqList"></ol>
+  </section>
+
+  <!-- ========== TABLES ========== -->
+  <section class="view" id="view-tables" role="tabpanel" aria-label="表结构">
+    <div class="view-head">
+      <div>
+        <h2>涉及的元数据表</h2>
+        <p>四类来源、三套坐标、两层结果。字段只列链路实际读取或写入的部分，不是完整表定义。</p>
+      </div>
+      <span class="hint" id="tableCount"></span>
+    </div>
+
+    <div class="field-map" aria-label="字段分层">
+      <span><b>身份坐标</b> company_code · account · peer</span>
+      <span><b>时间</b> msg_time · start_call_time · 上游时间 + 时区证明</span>
+      <span><b>内容</b> content · file_url · record_url</span>
+      <span><b>类型</b> msg_type · native type · media_kind</span>
+      <span><b>版本</b> synced_at · _sync_meta · raw_payload</span>
+    </div>
+
+    <div class="table-tools">
+      <div class="search-row">
+        <input id="tableSearch" type="search" placeholder="搜索表名、字段或说明，例如 talker / parse / opportunity" aria-label="搜索表">
+        <span class="count" id="filterCount"></span>
+      </div>
+      <div class="chips" id="domainChips"></div>
+    </div>
+    <div class="table-list" id="tableList"></div>
+  </section>
+
+  <!-- ========== TRACE ========== -->
+  <section class="view" id="view-trace" role="tabpanel" aria-label="串联机制">
+    <div class="view-head">
+      <div>
+        <h2>不同结构，靠什么串起来</h2>
+        <p>不是跨库 JOIN。每一段都把上一段的稳定坐标和版本带进下一段，并在下一段重新核对权限与回执。</p>
+      </div>
+      <span class="hint">点步骤或按下一步</span>
+    </div>
+
+    <div class="note-box">
+      <b>先记住一句话：</b>原始行用「表 + 行号」定位，材料用「类型 + 行号」定位，事项用「事件 + 片段」定位，商机用 UUID 定位。四套坐标之间由服务层转换，任何一步都不允许用姓名、电话或同名去猜。
+    </div>
+
+    <div class="chain" id="chain" role="tablist" aria-label="坐标链"></div>
+    <div class="trace-detail" id="traceDetail"></div>
+
+    <div class="view-head" style="padding-top:30px">
+      <div>
+        <h2 style="font-size:20px">连接键总表</h2>
+        <p>这张表是“怎么串联”的答案：每一行都是一次跨结构的转换。</p>
+      </div>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="keys-table">
+        <thead><tr><th>环节</th><th>连接键</th><th>落点</th></tr></thead>
+        <tbody id="keysBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer style="margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--faint);line-height:1.7">
+    依据当前工作区源码与 <code>temp/数据库表结构-100</code>（100 环境，2026-11-23 导出）整理；字段只列链路实际读取或写入的部分。文中人物、账号、金额、商机编号均为虚构示例，不代表 98 现场状态。
+  </footer>
+
+</main>
+
+<div class="backdrop" id="backdrop"></div>
+<aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet-head">
+    <div>
+      <h3 id="sheetTitle"></h3>
+      <p class="sheet-meta" id="sheetMeta"></p>
+    </div>
+    <button class="close" id="sheetClose" type="button" aria-label="关闭">×</button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+</aside>
+
+<script>
+(function(){
+  "use strict";
+
+  /* =========================================================
+     数据：阶段与节点
+     ========================================================= */
+  const STAGES = [
+    {
+      id:"s1", n:"01", title:"采集", color:"#0E6B5B", soft:"#E3EFEB",
+      sub:"把供应商记录落成可追溯的事实行",
+      nodes:[
+        {id:"n-collector", type:"采集器", title:"云客 / Get 采集器",
+         summary:"按资源、账号、时间窗分页拉取；一次提交原始记录、断点与回执，不等待模型。",
+         tables:["yunke_sync_run","yunke_sync_cursor","getnote_sync_run"],
+         code:"projects/yunke-collector · projects/getnote-collector",
+         rel:["raw","bind"],
+         detail:"采集器是独立供应商适配进程。DATA 负责管理转接、目录和读取，不直接调用供应商。采集成功只代表该次、该范围完成，不代表已解析或已分析。"},
+        {id:"n-structure", type:"来源结构", title:"账号、好友、群、成员",
+         summary:"供应商侧的账号与社交结构；既是采集范围，也是后续读取的 ACL 依据。",
+         tables:["yunke_wechat_friend","yunke_wechat_room","yunke_wechat_room_member"],
+         code:"src_yunke_warehouse",
+         rel:["raw","acl"],
+         detail:"私聊必须同公司、同账号且好友未删除；群聊必须群可见且发送者属于当前成员。群成员关系只作身份线索，不代表该成员发言，也不代表整群归属一个客户。"}
+      ]
+    },
+    {
+      id:"s2", n:"02", title:"原始事实层", color:"#0E6B5B", soft:"#E3EFEB",
+      sub:"syd_collection 里的供应商事实",
+      nodes:[
+        {id:"n-msg", type:"表", title:"微信消息 yunke_wechat_message",
+         summary:"文字与媒体的统一入口：msg_type 区分文字/图片/语音/视频；媒体地址在 file_url 与 raw_payload。",
+         tables:["yunke_wechat_message"],
+         code:"src_yunke_warehouse.yunke_wechat_message",
+         rel:["raw","material","text","acl"],
+         detail:"自然唯一键是 (company_code, wechat_id, talker, msg_svr_id)。结构上有 media_asset_id，但 98 上多为空；实际读取走 file_url、raw_payload 的原图/高清图/缩略图候选，以及 _sync_meta 的语音转码回执。"},
+        {id:"n-call", type:"表", title:"电话录音 yunke_call_record",
+         summary:"按授权来源用户和通话记录定位录音；对方号码缺失或未核实不使录音不可读。",
+         tables:["yunke_call_record"],
+         code:"src_yunke_warehouse.yunke_call_record",
+         rel:["raw","material","acl"],
+         detail:"关键字段：user_source_id、customer_phone、direction、through、duration_seconds、record_url、start_call_time。未接通的电话不能写成已发生的谈判。"},
+        {id:"n-voice", type:"表", title:"微信通话 yunke_wechat_voice_call",
+         summary:"微信通话录音入口；它与微信语音留言不是同一种材料。",
+         tables:["yunke_wechat_voice_call"],
+         code:"src_yunke_warehouse.yunke_wechat_voice_call",
+         rel:["raw","material","acl"],
+         detail:"关键字段：wechat_id、talker、file_url、started_at、duration_seconds。群通话可见只证明来源可见，不代表每个声音的身份。"},
+        {id:"n-getnote", type:"表", title:"GetNote 笔记",
+         summary:"笔记正文、上游转写、附件与快照；时间是否可信要由当前快照的时区证明。",
+         tables:["getnote_note","getnote_note_audio","getnote_attachment"],
+         code:"src_getnote",
+         rel:["raw","material","text"],
+         detail:"getnote_note 用 (account_id, upstream_note_id) 定位；getnote_note_audio.original 可能是上游机器转写；getnote_attachment 的 duration_seconds 单位与旧列不同，不能直接当秒。"}
+      ]
+    },
+    {
+      id:"s3", n:"03", title:"DATA 受控层", color:"#0E6B5B", soft:"#E3EFEB",
+      sub:"把不同表包装成统一坐标，并核 ACL",
+      nodes:[
+        {id:"n-material", type:"读取", title:"材料目录与读取 → MaterialSource",
+         summary:"固定 SQL 投影，不接收调用方 SQL/URL；按员工、来源、公司、账号、对象、时间窗核验后输出统一材料卡。",
+         tables:["yunke_wechat_message","yunke_call_record","yunke_wechat_voice_call"],
+         code:"collection-server/internal/sourcehub/material_sources_directory.go · material_sources_read.go",
+         rel:["material","acl","bind"],
+         detail:"MaterialSource 包含 MaterialID、Kind、SourceRef、OccurredAt、TimeBasis、SourceRevision、ContentVersion、Availability、Issues、URL/Text。两个表 id 都是 123 也不会混：坐标是 v1:wechat_voice:123 与 v1:phone_recording:123。"},
+        {id:"n-comm", type:"读取", title:"沟通浏览与每日事件",
+         summary:"文本原文、会话与事件从这里读；媒体消息只带 source_material_id 引用，不在这里解析。",
+         tables:["yunke_wechat_message","yunke_wechat_voice_call","yunke_call_record"],
+         code:"collection-server/internal/sourcehub/analysis_communication_*.go",
+         rel:["text","event","acl"],
+         detail:"每日事件把消息、通话、会话按对象和时间组织成 EventKey/SessionKey。事件只证明发生过这次沟通，不证明业务含义。"},
+        {id:"n-bind", type:"身份", title:"员工来源绑定 + 联系人来源",
+         summary:"员工 UUID、来源账号、COS 联系人 UUID 是三种身份；绑定与联系人来源分别由平台和 COS 维护。",
+         tables:["employee_source_bindings","crm_contact_sources"],
+         code:"platform-server · cos-server",
+         rel:["bind","identity","acl"],
+         detail:"employee_source_bindings 用 (source_system, source_record_id) 定位一个来源账号，并给出 user_id、source_account_id、active、version。crm_contact_sources 用 source_key/source_ref 把来源端点对到 contact_id/customer_id。重名或同号不能自动合并。"},
+        {id:"n-mirror", type:"镜像", title:"COS / ATL 业务镜像",
+         summary:"客户、联系人、商机、目标与任务的只读快照；正式写入仍在原系统。",
+         tables:["opportunities","contacts","customers"],
+         code:"collection-server/internal/sourcehub/business_publish.go",
+         rel:["candidate","cos"],
+         detail:"镜像是某次完整发布的快照。旧快照不能延长已经撤销的权限；分析读取最新业务事实时仍要回源核对。"}
+      ]
+    },
+    {
+      id:"s4", n:"04", title:"解析层", color:"#A85A14", soft:"#F6E8D8",
+      sub:"只把材料读清楚，不判断商机",
+      nodes:[
+        {id:"n-preflight", type:"预检", title:"预检：HEAD、文件头、时长",
+         summary:"先核地址、大小、真实编码与时长；SILK 需要供应商转码回执，不自己拼 MP3 链接。",
+         tables:["shared_material_control"],
+         code:"shared_material_model.go · sharedMaterialContentMetadata",
+         rel:["parse"],
+         detail:"ETag 和长度作为内容版本；音频只读 64 字节文件头判断 AMR/WAV/MP3/AAC/M4A 等；手机录音不足 5 秒跳过新的付费解析。"},
+        {id:"n-qwen", type:"模型", title:"Qwen Omni 解析",
+         summary:"图片、语音、通话、视频统一转成 segments / observations / gaps；说话人标签只是声音分组。",
+         tables:["shared_material_parses"],
+         code:"qwen3.5-omni-flash · shared_material_multimodal.go",
+         rel:["parse","model"],
+         detail:"提示词要求保留原话、否定、数字、条件与原语言；看不清写缺口；AI 附注单独存为未核实观察，不能混进原话或可见文字。"},
+        {id:"n-items", type:"表", title:"shared_material_items",
+         summary:"每条来源材料的登记、状态与当前解析引用；source 存来源坐标。",
+         tables:["shared_material_items"],
+         code:"syd_knowledge.public.shared_material_items",
+         rel:["parse"],
+         detail:"关键字段：source(jsonb)、content_version、current_parse_id、state、asset_key、next_check_at。状态含 pending/ready/blocked/failed/unknown。"},
+        {id:"n-parses", type:"表", title:"shared_material_parses",
+         summary:"解析版本与结果；(material_id, content_version) 唯一，同一内容只成功解析一次。",
+         tables:["shared_material_parses"],
+         code:"syd_knowledge.public.shared_material_parses",
+         rel:["parse"],
+         detail:"关键字段：material_id、parse_version、content_version、processor_version、model、state、result(jsonb)、lease_until。原消息不被覆盖。"},
+        {id:"n-assets", type:"表", title:"shared_material_assets",
+         summary:"同一文件被多次发送时，可按 url_hash 复用解析，但每次发送的时间、发送者与来源权限仍分别保留。",
+         tables:["shared_material_assets"],
+         code:"syd_knowledge.public.shared_material_assets",
+         rel:["parse"],
+         detail:"关键字段：asset_key、source_id、company_code、media_type、representation、url_hash、owner_material_id、parse_id。复用不能抹掉来源权限。"}
+      ]
+    },
+    {
+      id:"s5", n:"05", title:"商机分析", color:"#A85A14", soft:"#F6E8D8",
+      sub:"从证据到事项，再到商机判断",
+      nodes:[
+        {id:"n-prepare", type:"组装", title:"输入组装：target 与 context",
+         summary:"长文按约 6000 字符拆段；同会话超过 30 分钟另起段；每包最多 24 段或 12000 字符。",
+         tables:["opportunity_communication_match_items"],
+         code:"opportunity_match_source.go · opportunityMatchSourcePackets",
+         rel:["event","identity","model"],
+         detail:"target 是本次分析证据；context 只是背景，不能单独生成新事项、事实或关联。每个事项、事实、关联都必须引用 target 正文。"},
+        {id:"n-identity", type:"身份", title:"身份核对：来源对象 → COS 联系人",
+         summary:"用已保存的匹配结果和联系人来源核对，不在分析时用姓名或电话猜人。",
+         tables:["contact_match_items","wechat_friend_match_items","crm_contact_sources"],
+         code:"opportunity_relationships.go · opportunitySavedMatches",
+         rel:["identity","event"],
+         detail:"群聊只使用当前实际发送者适用的关系；多个联系人/客户线索冲突时保留冲突。suggested 不等于 verified，pending 只是潜在客户。"},
+        {id:"n-recall", type:"候选", title:"候选商机召回",
+         summary:"候选来自当前可见 COS 商机池，不是模型自己搜库；先过滤再排序，最多 48 个。",
+         tables:["opportunities","contacts","customers"],
+         code:"opportunity_match_candidates.go · opportunityMatchRecall",
+         rel:["candidate","identity","cos"],
+         detail:"打分：客户命中 +35；完整商机名称（至少 6 个字母/数字字符）+90；相关联系人每个 +15；名称/说明词命中每次 +3，最多 10 次；负责人 +4；协作人 +3。分数只是排序。"},
+        {id:"n-model", type:"模型", title:"DeepSeek 事项提取 + 商机匹配",
+         summary:"一次调用同时返回独立事项与每个事项的商机关联建议；策略 included-communication-activities-v2。",
+         tables:["opportunity_communication_match_model_batches","opportunity_communication_match_model_results"],
+         code:"deepseek-flash · opportunity_match_activities_model.go",
+         rel:["model","activity"],
+         detail:"输出 activities / facts / links / unknowns。kind 限定 procurement、quotation、order、delivery、service、other；confidence 0–1；没有候选不等于没有业务。"},
+        {id:"n-validate", type:"校验", title:"后端校验与发布",
+         summary:"检查 JSON 闭合、引文逐字存在、事实在 target 引用内、商机 ID 属于候选白名单、数量长度不超限。",
+         tables:["communication_activity_proofs"],
+         code:"opportunity_match_activities.go · opportunity_match_activities_model.go",
+         rel:["activity","model"],
+         detail:"发布前核对原成功回执与输入指纹，不是 HTTP 200 就算成功。事项 ID、发生时间、参与人和来源证明由后端绑定。"},
+        {id:"n-act", type:"表", title:"communication_activities",
+         summary:"保存独立业务事项、来源与 AI 建议性质；事项与归属分开存。",
+         tables:["communication_activities","communication_activity_links","communication_activity_proofs"],
+         code:"syd_knowledge.public.communication_activities",
+         rel:["activity"],
+         detail:"唯一键 (grant_id, event_key, fragment_key)。links 的 object_kind 可以是 customer/contact/opportunity，object_id 是 COS 的 UUID。proofs 关联 activity_id 与 run_id。"},
+        {id:"n-followup", type:"分析", title:"跟进投影与 cos_insight",
+         summary:"有效归属事项组成跟进读模型，再按 stage、qualification、requirements、risk、actions 等节点分析。",
+         tables:["cos_insight_runs","cos_insight_results"],
+         code:"cos_followup_projection.go · cos_insight_business.go",
+         rel:["activity","memory","cos"],
+         detail:"证据不足可以留空或 insufficient，不为了填满页面编结论。阶段建议只有经人工采用才改变正式阶段。"},
+        {id:"n-memory", type:"记忆", title:"商机增量记忆",
+         summary:"用 frontier 指纹判断哪些证据变了；无变化复用，新证据做增量，预算耗尽保留未处理范围。",
+         tables:["cos_opportunity_memory_heads","cos_opportunity_memory_versions"],
+         code:"cos_insight_opportunity_memory*.go",
+         rel:["memory","cos"],
+         detail:"记忆是带证据和版本的业务分析结果，不是把所有历史聊天永久拼进提示词。保存时检查 base_version，防止并发覆盖。"}
+      ]
+    },
+    {
+      id:"s6", n:"06", title:"业务与复核", color:"#5A4A86", soft:"#ECE8F4",
+      sub:"建议在这里被读取、被人工采纳",
+      nodes:[
+        {id:"n-cos", type:"展示", title:"COS 作战室",
+         summary:"读取已保存的跟进、需求、风险、GAP 与行动建议；打开页面不等于重新调用模型。",
+         tables:["cos_insight_results","opportunities"],
+         code:"cos-server/internal/core/cos_opportunity_analysis.go",
+         rel:["cos","memory"],
+         detail:"页面按当前查看者和来源/团队权限重新核验。PPVVCC 分支当前没有有效专项输出，不能把需求摘要当赢率。"},
+        {id:"n-attrib", type:"规则", title:"attribution-server 确定性归属",
+         summary:"只读已有原文和业务对象，不调用模型；用完整名称、项目编号、地点+设备三类硬证据。",
+         tables:["crm_contact_sources"],
+         code:"attribution-server/internal/attribution/match.go",
+         rel:["rule","cos","identity"],
+         detail:"健康接口声明 mode=existing-data、model_execution=disabled。即使 matched，也可能只是规则建议，要同时看 decision、review status 和 reason。"},
+        {id:"n-review", type:"复核", title:"人工复核",
+         summary:"有权限的用户确认或排除候选；复核依据绑定原文、身份、候选及其版本。",
+         tables:["crm_contact_sources"],
+         code:"attribution-server/internal/attribution/store.go",
+         rel:["rule","identity"],
+         detail:"原话改变、候选变化或权限缩小导致依据不一致时，旧决定不会无条件套用到新结果。"},
+        {id:"n-command", type:"写入", title:"正式业务命令",
+         summary:"客户归属、联系人、商机阶段只能由 COS 受控命令改变；模型输出不能直接写业务表。",
+         tables:["opportunities","contacts","customers"],
+         code:"cos-server/internal/core/opportunity_commands.go",
+         rel:["cos"],
+         detail:"写请求携稳定请求号，先核人员/角色/记录权限和当前版本，再写业务、历史及回执。同号同内容复用，同号异内容冲突。"}
+      ]
+    }
+  ];
+
+  /* =========================================================
+     数据：表结构
+     ========================================================= */
+  const TABLES = [
+    {name:"yunke_wechat_message", schema:"src_yunke_warehouse", db:"syd_collection", domain:"采集", role:"微信消息：文字与媒体入口",
+     fields:[["id","bigint","PK"],["company_code","text",""],["wechat_id","text",""],["talker","text",""],["msg_svr_id","text",""],["msg_type","integer",""],["is_from_me","boolean",""],["sender_wechat_id","text",""],["content","text",""],["file_url","text",""],["media_asset_id","bigint",""],["msg_time","timestamptz",""],["raw_payload","jsonb",""],["_sync_meta","jsonb",""]],
+     keys:"自然唯一 (company_code, wechat_id, talker, msg_svr_id)",
+     note:"media_asset_id 在 98 上多为空；媒体读 file_url + raw_payload + _sync_meta。"},
+    {name:"yunke_wechat_friend", schema:"src_yunke_warehouse", db:"syd_collection", domain:"采集", role:"私聊对象与身份线索；也是私聊读取 ACL",
+     fields:[["id","bigint","PK"],["company_code","text",""],["wechat_account_source_id","text",""],["friend_wechat_id","text",""],["nickname","text",""],["remark","text",""],["phone","text",""],["deleted","boolean",""],["customer_source_id","text",""],["raw_payload","jsonb",""]],
+     keys:"唯一 (company_code, wechat_account_source_id, friend_wechat_id)",
+     note:"备注、昵称、电话只是线索，不能自动等于 COS 联系人。"},
+    {name:"yunke_wechat_room", schema:"src_yunke_warehouse", db:"syd_collection", domain:"采集", role:"群范围与观察账号",
+     fields:[["id","bigint","PK"],["company_code","text",""],["source_id","text",""],["room_id","text",""],["name","text",""],["owner_wechat_id","text",""],["member_count","integer",""],["observer_wechat_ids","text[]",""]],
+     keys:"唯一 (company_code, source_id)",
+     note:"群可见不等于群内每个成员都可见，也不等于整群归属一个客户。"},
+    {name:"yunke_wechat_room_member", schema:"src_yunke_warehouse", db:"syd_collection", domain:"采集", role:"群成员；核对实际发送者",
+     fields:[["company_code","text","PK"],["room_source_id","text","PK"],["member_wechat_id","text","PK"],["nickname","text",""],["user_source_id","text",""]],
+     keys:"主键 (company_code, room_source_id, member_wechat_id)",
+     note:"群成员关系只作身份线索，不代表该成员发言。"},
+    {name:"yunke_call_record", schema:"src_yunke_warehouse", db:"syd_collection", domain:"采集", role:"电话录音与通话事实",
+     fields:[["id","bigint","PK"],["company_code","text",""],["source_id","text",""],["user_source_id","text",""],["customer_phone","text",""],["direction","integer",""],["through","boolean",""],["duration_seconds","integer",""],["record_url","text",""],["media_asset_id","bigint",""],["start_call_time","timestamptz",""],["raw_payload","jsonb",""]],
+     keys:"唯一 (company_code, source_id)",
+     note:"未接通 (through=false) 不能写成已发生谈判；号码缺失不使录音不可读。"},
+    {name:"yunke_wechat_voice_call", schema:"src_yunke_warehouse", db:"syd_collection", domain:"采集", role:"微信通话录音",
+     fields:[["id","bigint","PK"],["company_code","text",""],["source_id","text",""],["wechat_id","text",""],["talker","text",""],["file_url","text",""],["started_at","timestamptz",""],["duration_seconds","integer",""]],
+     keys:"唯一 (company_code, source_id)",
+     note:"是微信通话，不是微信语音留言；群通话的说话人身份不因群可见而确认。"},
+    {name:"getnote_note", schema:"src_getnote", db:"syd_collection", domain:"采集", role:"GetNote 笔记主表",
+     fields:[["id","bigint","PK"],["account_id","bigint","FK"],["upstream_note_id","varchar(32)",""],["title","text",""],["note_type","varchar(64)",""],["upstream_created_at","timestamp",""],["metadata_hash","char(64)",""],["first_seen_run_id","uuid","FK"],["deleted_at","timestamptz",""]],
+     keys:"主键 id；业务定位 (account_id, upstream_note_id)",
+     note:"上游时间是墙钟；要由当前快照的显式时区证明才能当精确时间。"},
+    {name:"getnote_note_audio", schema:"src_getnote", db:"syd_collection", domain:"采集", role:"笔记音频与上游转写",
+     fields:[["note_id","bigint","PK/FK"],["original","text",""],["play_url","text",""],["duration_seconds","bigint",""]],
+     keys:"主键 note_id → getnote_note(id)",
+     note:"original 若存在，可能是上游机器转写；不能当人工确认正文。"},
+    {name:"getnote_attachment", schema:"src_getnote", db:"syd_collection", domain:"采集", role:"笔记附件与附件时长",
+     fields:[["id","bigint","PK"],["note_id","bigint","FK"],["ordinal","integer",""],["attachment_type","varchar(64)",""],["source_url","text",""],["duration_seconds","bigint",""]],
+     keys:"唯一 (note_id, ordinal)",
+     note:"duration 单位与旧 note_audio 列不同，不能直接当秒。"},
+
+    {name:"employee_source_bindings", schema:"public", db:"syd_platform", domain:"身份", role:"员工与来源账号的当前有效绑定",
+     fields:[["source_system","text","PK"],["source_record_id","text","PK"],["user_id","uuid",""],["source_account_id","text",""],["source_account_code","text",""],["active","boolean",""],["bound_at","timestamptz",""],["revoked_at","timestamptz",""],["version","integer",""],["authorization_epoch","bigint",""]],
+     keys:"主键 (source_system, source_record_id)",
+     note:"分析读取的 SalesID/BindingID/AccountID 来自这里，不是原始消息表。"},
+    {name:"crm_contact_sources", schema:"public", db:"custops", domain:"身份", role:"来源端点与 COS 联系人/客户的已确认对应",
+     fields:[["id","uuid","PK"],["customer_id","uuid","FK"],["contact_id","uuid","FK"],["source_owner_id","uuid",""],["source_key","text",""],["source_ref","jsonb",""],["binding_revision","text",""],["confirmed_by","uuid",""],["version","integer",""],["revoked_at","timestamptz",""]],
+     keys:"唯一部分索引 (customer_id, source_key, source_owner_id) WHERE revoked_at IS NULL",
+     note:"同名、同号、同群都不自动合并；对应有版本，依据变化时旧复核失效。"},
+    {name:"contact_match_items / wechat_friend_match_items", schema:"public", db:"syd_knowledge", domain:"身份", role:"保存的联系人/好友匹配候选；分析时读取而不重算",
+     fields:[["id","uuid","PK"],["kind","text",""],["object_key","text",""],["result → candidates","jsonb",""],["created_at","timestamptz",""]],
+     keys:"按 object_key + kind 取最近一条，并优先人工 observation",
+     note:"suggested 不等于 verified；分析只把候选当身份线索。"},
+
+    {name:"shared_material_items", schema:"public", db:"syd_knowledge", domain:"解析", role:"每条来源材料的登记、状态与当前解析引用",
+     fields:[["id","uuid","PK"],["grant_id","text",""],["sales_id","uuid",""],["source","jsonb",""],["source_version","text",""],["content_version","text",""],["current_parse_id","uuid","FK"],["state","text",""],["asset_key","text","FK"],["next_check_at","timestamptz",""]],
+     keys:"current_parse_id → shared_material_parses(id)；asset_key → shared_material_assets(asset_key)",
+     note:"source 存完整 SourceRef；state 含 pending/ready/blocked/failed/unknown。"},
+    {name:"shared_material_parses", schema:"public", db:"syd_knowledge", domain:"解析", role:"解析版本、结果与请求状态",
+     fields:[["id","uuid","PK"],["material_id","uuid","FK"],["parse_version","bigint",""],["content_version","text",""],["processor_version","integer",""],["model","text",""],["state","text",""],["result","jsonb",""],["error_code","text",""],["lease_until","timestamptz",""]],
+     keys:"唯一 (material_id, content_version)；唯一 (material_id, parse_version)",
+     note:"同一 content_version 只成功解析一次；原消息与解析正文分开保存。"},
+    {name:"shared_material_assets", schema:"public", db:"syd_knowledge", domain:"解析", role:"可复用内容资产；同一文件多次发送时复用解析",
+     fields:[["asset_key","text","PK"],["source_id","text",""],["company_code","text",""],["media_type","text",""],["representation","text",""],["url_hash","text",""],["owner_material_id","uuid","FK"],["parse_id","uuid","FK"]],
+     keys:"唯一 (source_id, company_code, media_type, representation, url_hash)",
+     note:"复用解析不能抹掉每次发送的时间、发送者与来源权限。"},
+
+    {name:"communication_activities", schema:"public", db:"syd_knowledge", domain:"事项", role:"独立业务事项与 AI 建议性质",
+     fields:[["id","uuid","PK"],["grant_id","text",""],["event_key","text",""],["fragment_key","text",""],["occurred_at","timestamptz",""],["ended_at","timestamptz",""],["payload","jsonb",""],["version","bigint",""]],
+     keys:"唯一 (grant_id, event_key, fragment_key)",
+     note:"事项、发生时间、参与人与来源证明由后端绑定，不由模型生成永久 ID。"},
+    {name:"communication_activity_links", schema:"public", db:"syd_knowledge", domain:"事项", role:"事项与客户/联系人/商机的关联",
+     fields:[["activity_id","uuid","PK/FK"],["object_kind","text","PK"],["object_id","uuid","PK"],["occurred_at","timestamptz",""]],
+     keys:"主键 (activity_id, object_kind, object_id)；activity_id → communication_activities(id)",
+     note:"object_id 是 COS 的 UUID；object_kind 限定 customer/contact/opportunity 等。"},
+    {name:"communication_activity_proofs", schema:"public", db:"syd_knowledge", domain:"事项", role:"事项的请求、输入与结果证明",
+     fields:[["activity_id","uuid","PK/FK"],["run_id","uuid","PK/FK"],["proof","jsonb",""]],
+     keys:"主键 (activity_id, run_id)",
+     note:"发布前核对原成功回执与输入指纹，不是 HTTP 200 就算成功。"},
+    {name:"opportunity_communication_match_runs", schema:"public", db:"syd_knowledge", domain:"事项", role:"按销售与日期范围的商机匹配运行",
+     fields:[["id","uuid","PK"],["actor_id","uuid",""],["sales_id","uuid",""],["from_date","date",""],["to_date","date",""],["state","text",""],["paused","boolean",""],["next_date","date",""],["days_total","integer",""],["days_done","integer",""],["max_calls","integer",""],["total","integer",""],["processed","integer",""]],
+     keys:"主键 id；按 (sales_id, created_at) 查询",
+     note:"分日队列与自动推进，预算耗尽保留未处理范围。"},
+    {name:"opportunity_communication_match_items", schema:"public", db:"syd_knowledge", domain:"事项", role:"某个输入包的模型输入、指纹与状态",
+     fields:[["id","uuid","PK"],["run_id","uuid","FK"],["day","date",""],["item_key","text",""],["input_fingerprint","text",""],["state","text",""],["input","jsonb",""],["data","jsonb",""],["object_keys","text[]",""],["candidate_ids","text[]",""]],
+     keys:"唯一 (run_id, item_key, input_fingerprint)",
+     note:"input_fingerprint 是重复计费防护的一部分；输入变化才会形成新记录。"},
+    {name:"opportunity_communication_match_model_batches", schema:"public", db:"syd_knowledge", domain:"事项", role:"模型请求批次与原回执",
+     fields:[["id","uuid","PK"],["run_id","uuid","FK"],["inputs","jsonb",""],["request_bytes","bytea",""],["request_hash","text",""],["response_bytes","bytea",""],["response_hash","text",""],["http_status","integer",""],["state","text",""],["execution_kind","text",""]],
+     keys:"主键 id；run_id → match_runs(id)",
+     note:"保留原请求与响应字节，超时先查回执，不换请求号重发。"},
+    {name:"opportunity_communication_match_model_results", schema:"public", db:"syd_knowledge", domain:"事项", role:"按输入键保存的模型判定",
+     fields:[["input_key","text","PK"],["input_fingerprint","text","PK"],["input","jsonb",""],["batch_id","uuid","FK"],["state","text",""],["decision","jsonb",""]],
+     keys:"主键 (input_key, input_fingerprint)；batch_id → batches(id)",
+     note:"decision 是模型草稿或已校验结果，业务写入另走发布流程。"},
+
+    {name:"cos_insight_runs", schema:"public", db:"syd_knowledge", domain:"分析", role:"一次商机分析的冻结输入与执行状态",
+     fields:[["id","uuid","PK"],["case_id","uuid","FK"],["generation","bigint",""],["grant_id","text",""],["input_hash","text",""],["input","jsonb",""],["status","text",""],["stage","integer",""],["trigger","text",""],["identity_result","jsonb",""],["suggestion","jsonb",""]],
+     keys:"唯一 (case_id, generation)；case_id → cos_insight_cases(id)",
+     note:"input 冻结授权范围内的证据；input_hash 用于复用与回执核对。"},
+    {name:"cos_insight_results", schema:"public", db:"syd_knowledge", domain:"分析", role:"按节点保存的分析结果",
+     fields:[["id","uuid","PK"],["version","bigint","PK"],["case_id","uuid","FK"],["run_id","uuid","FK"],["kind","text",""],["payload","jsonb",""]],
+     keys:"唯一 (run_id, kind)；主键 (id, version)",
+     note:"kind 对应 stage、qualification、requirements、risk、actions 等节点。"},
+    {name:"cos_opportunity_memory_heads", schema:"public", db:"syd_knowledge", domain:"分析", role:"每个商机当前记忆版本与调度状态",
+     fields:[["opportunity_id","uuid","PK"],["version","bigint",""],["run_id","uuid","FK"],["observed_revision","text",""],["consumed_revision","text",""],["next_observe_at","timestamptz",""],["next_merge_at","timestamptz",""],["schedule_lease_until","timestamptz",""]],
+     keys:"主键 opportunity_id；run_id → cos_insight_runs(id)",
+     note:"记忆头核基线版本，防止并发覆盖；无变化可复用。"},
+    {name:"cos_opportunity_memory_versions", schema:"public", db:"syd_knowledge", domain:"分析", role:"记忆版本与证据 frontier",
+     fields:[["opportunity_id","uuid","PK/FK"],["version","bigint","PK"],["base_version","bigint",""],["run_id","uuid","FK"],["frontier","jsonb",""],["frontier_hash","text",""]],
+     keys:"主键 (opportunity_id, version)；opportunity_id → memory_heads",
+     note:"frontier 把证据语义键映射到哈希；changed/removed 驱动增量。"},
+
+    {name:"opportunities", schema:"public", db:"custops", domain:"业务", role:"正式商机；候选池与最终归属的对象",
+     fields:[["id","uuid","PK"],["name","text",""],["customer_id","uuid","FK"],["owner_id","uuid",""],["amount","numeric",""],["currency","text",""],["cycle","text",""],["stage","text",""],["stage_weight","integer",""],["status","text",""],["expected_close","date",""],["collaborator_ids","jsonb",""],["version","integer",""]],
+     keys:"主键 id；customer_id → customers(id)",
+     note:"金额是记录金额，不自动等于回款；stage_weight 是固定权重，不是 AI 赢率。"},
+    {name:"contacts", schema:"public", db:"custops", domain:"业务", role:"正式联系人；身份匹配的落点",
+     fields:[["id","uuid","PK"],["name","text",""],["customer_id","uuid","FK"],["owner_id","uuid",""],["title","text",""],["phone","text",""],["email","text",""],["version","integer",""]],
+     keys:"主键 id；customer_id → customers(id)",
+     note:"联系人身份与来源端点分开；同名不能自动合并。"},
+    {name:"customers", schema:"public", db:"custops", domain:"业务", role:"正式客户；商机的归属主体",
+     fields:[["id","uuid","PK"],["name","text",""],["owner_id","uuid",""],["industry","text",""],["level","text",""],["phone","text",""],["version","integer",""],["pool_scope","text",""]],
+     keys:"主键 id",
+     note:"客户可见性与商机可见性分别核；来源账号相同不代表客户相同。"}
+  ];
+
+  /* =========================================================
+     数据：时序
+     ========================================================= */
+  const STEPS = [
+    {from:"供应商", to:"syd_collection", route:"采集", title:"原始记录落表",
+     detail:"采集器按资源/账号/时间窗拉取，同一事务提交记录、断点和回执。采集成功只代表该次范围完成。",
+     tables:["yunke_wechat_message","yunke_call_record","yunke_wechat_voice_call","getnote_note"]},
+    {from:"平台", to:"syd_platform", route:"绑定", title:"确认员工与来源账号",
+     detail:"读取 employee_source_bindings，确认 active、版本与授权时间窗。来源账号不是员工 UUID，也不是 COS 联系人。",
+     tables:["employee_source_bindings"]},
+    {from:"分析", to:"syd_knowledge", route:"范围", title:"确定本次处理范围",
+     detail:"员工、来源、公司、账号、对象类型、对象 ID 与时间窗共同定位。保存范围不会自动解除后台暂停。",
+     tables:["shared_material_processing_scope"]},
+    {from:"DATA", to:"材料目录", route:"读取", title:"读材料目录并包装成 MaterialSource",
+     detail:"固定 SQL 投影；私聊核好友、群聊核群与发送者、电话核授权来源用户。输出 SourceRef、SourceRevision、Availability。",
+     tables:["yunke_wechat_message","yunke_wechat_friend","yunke_wechat_room_member","yunke_call_record"]},
+    {from:"材料", to:"预检", route:"预检", title:"HEAD、文件头与时长",
+     detail:"核 ETag、大小、真实编码和时长；SILK 需供应商转码回执；不足 5 秒的手机录音跳过新的付费解析。",
+     tables:["shared_material_control"]},
+    {from:"解析器", to:"模型", route:"解析", title:"Qwen Omni 生成正文与缺口",
+     detail:"图片、语音、通话、视频转成 segments/observations/gaps；说话人标签只是声音分组，不确认身份。",
+     tables:["shared_material_parses"]},
+    {from:"原消息", to:"解析", route:"合流", title:"文本原文与已保存解析合流",
+     detail:"文本走 communication browse；媒体消息带 source_material_id，取 shared_material_items.current_parse_id 对应的 saved_parse。",
+     tables:["shared_material_items","shared_material_parses","shared_material_assets"]},
+    {from:"DATA", to:"分析", route:"身份", title:"核对身份并召回候选商机",
+     detail:"用已保存的联系人匹配与 crm_contact_sources 核对；候选来自当前可见 COS 商机池，最多 48 个。",
+     tables:["contact_match_items","crm_contact_sources","opportunities"]},
+    {from:"分析", to:"输入包", route:"组装", title:"按 target/context 组装输入包",
+     detail:"长文约 6000 字符拆段；同会话超过 30 分钟另起段；每包最多 24 段或 12000 字符；计算 input_fingerprint。",
+     tables:["opportunity_communication_match_items"]},
+    {from:"输入包", to:"模型", route:"提取", title:"DeepSeek 返回事项、事实与关联",
+     detail:"一次返回 activities/facts/links/unknowns；没有候选不等于没有业务；所有关联只是建议。",
+     tables:["opportunity_communication_match_model_batches","opportunity_communication_match_model_results"]},
+    {from:"模型", to:"syd_knowledge", route:"发布", title:"校验并保存事项与链接",
+     detail:"引文逐字、事实在 target 引用内、商机 ID 属于候选、数量长度不超限；保存 activities/links/proofs。",
+     tables:["communication_activities","communication_activity_links","communication_activity_proofs"]},
+    {from:"事项", to:"COS", route:"展示", title:"跟进投影、商机分析与增量记忆",
+     detail:"有效归属事项组成读模型；cos_insight 按节点输出需求/风险/GAP/行动；记忆用 frontier 做增量；COS 读取已保存结果。",
+     tables:["cos_insight_runs","cos_insight_results","cos_opportunity_memory_heads","cos_opportunity_memory_versions"]}
+  ];
+
+  /* =========================================================
+     数据：串联步骤
+     ========================================================= */
+  const TRACE = [
+    {label:"原始行", art:"yunke_wechat_message.id = 88231",
+     title:"先有可定位的原始行",
+     inText:"供应商返回的消息、通话、笔记记录。",
+     outText:"一张表里的一行：id、公司、账号、对象、时间、类型、内容或文件地址。",
+     keys:"company_code + wechat_id + talker + id；GetNote 为 account_id + upstream_note_id。",
+     code:"src_yunke_warehouse.yunke_wechat_message · yunke_call_record · yunke_wechat_voice_call · src_getnote.getnote_note",
+     check:"行存在不等于已纳入、已解析或已匹配。时间、类型、发送方向都要逐列核对。",
+     example:"id=88231，company_code=C001，wechat_id=wxid_sales_a，talker=wxid_client_b，msg_type=34（语音），is_from_me=false，msg_time=2026-12-08T10:12:07+08:00，file_url=https://wx.oss.yunkecn.com/…"},
+    {label:"来源坐标", art:"SourceRef + v1:wechat_voice:88231",
+     title:"把行包装成来源坐标",
+     inText:"原始行 + 当前有效的员工来源绑定。",
+     outText:"MaterialSource：SourceRef、OccurredAt、TimeBasis、SourceRevision、ContentVersion、Availability。",
+     keys:"SalesID / BindingID / AccountID 来自 employee_source_bindings；RecordID 是原表 id；PeerID 是 talker 或 customer_phone。",
+     code:"material_sources_read.go · materialSourceProjection",
+     check:"私聊好友未删除、群成员与发送者匹配、时间窗内、URL 属于核准主机。两个绑定指向同一来源时报告歧义，不随便选一个。",
+     example:"SourceRef{channel:'wechat', source_id:'yunke_warehouse', sales_id:'u-1001', binding_id:'b-77', account_id:'wxid_sales_a', company_code:'C001', peer_id:'wxid_client_b', record_id:'88231'}；MaterialID=v1:wechat_voice:88231。"},
+    {label:"材料与解析", art:"shared_material_items → parses",
+     title:"材料坐标对应到解析版本",
+     inText:"MaterialSource 的 URL/Text 与内容版本。",
+     outText:"shared_material_items(source, content_version, current_parse_id)；shared_material_parses(result: segments/observations/gaps)。",
+     keys:"MaterialID 定位 item；content_version 定位 parse；(material_id, content_version) 唯一。",
+     code:"shared_material_model.go · shared_material_worker.go · shared_material_parses",
+     check:"预检通过才调用模型；解析不覆盖原消息；同一内容复用成功解析；说话人标签仍标未核实。",
+     example:"item{id:'m-1', source:'{…SourceRef…}', content_version:'oss:9f…', state:'ready', current_parse_id:'p-1'}；parse{model:'qwen3.5-omni-flash', result:{segments:[{speaker:'unknown',text:'南场先按120套报价'}], gaps:[]}}。"},
+    {label:"沟通事件", art:"EventKey / ItemKey + 身份线索",
+     title:"把材料挂回沟通事件",
+     inText:"文本原文、已保存解析、来源对象、已保存的身份匹配。",
+     outText:"EventKey、SessionKey/ItemKey，以及 candidate 身份线索（contact_id/customer_id，status=suggested/confirmed）。",
+     keys:"来源对象 key（friend/wecom/phone/group）→ contact_match_items / wechat_friend_match_items → crm_contact_sources。",
+     code:"opportunityMatchPrepareDay · opportunityContexts",
+     check:"群成员只作线索；多个联系人或客户冲突时保留冲突；pending 只是潜在身份，不是已确认。",
+     example:"EventKey='evt-501'，ItemKey='session-88'；来源对象 friend:wxid_client_b → wechat_friend_match_items → contact:ct-9 / customer:cu-3（status=suggested）。"},
+    {label:"输入包", art:"packet.Key + input_fingerprint",
+     title:"把事件切成可分析的输入包",
+     inText:"事件、target 正文、context 背景、身份线索、候选商机、缺口。",
+     outText:"packet.Model.Key、sources（每条带 source_id 与 content_hash）、candidates、input_fingerprint。",
+     keys:"packet.Key = digest('opportunity-chunk-v1', salesID, day, group, source ids)；input_fingerprint 用于回执与去重。",
+     code:"opportunityMatchSourcePackets · opportunity_match_source.go",
+     check:"长文 6000 字符拆段；30 分钟会话边界；24 段/12000 字符；target 才能生成新事项，context 不能。",
+     example:"packet.Key='chunk-7f…'；sources=[{id:'src-1', role:'target', text:'南场先按120套报价', content_hash:'a1…'}]；candidates=[op-55 南场120套设备项目]。"},
+    {label:"事项与链接", art:"communication_activities + links",
+     title:"把模型草稿变成可追溯事项",
+     inText:"模型返回的 activities/facts/links/unknowns 与候选白名单。",
+     outText:"communication_activities(event_key, fragment_key, payload)；communication_activity_links(activity_id, object_kind, object_id)；proofs(activity_id, run_id)。",
+     keys:"activity 稳定键 = digest(kind, evidence)；event_key + fragment_key 唯一；object_id 是 COS UUID。",
+     code:"opportunity_match_activities.go · opportunity_match_activities_model.go",
+     check:"引文必须逐字出现在对应 target 正文；事实短语必须在引用内；商机 ID 必须属于候选；发布前核对原回执。",
+     example:"activity{id:'act-1', event_key:'evt-501', fragment_key:'frag-2', payload:{kind:'quotation', facts:[{kind:'quantity', value:'120套'}], links:[{opportunity_id:'op-55', confidence:0.82}]}}；link(act-1, 'opportunity', 'op-55')。"},
+    {label:"商机记忆", art:"memory_heads + versions(frontier)",
+     title:"把事项沉淀成商机记忆",
+     inText:"有效归属事项、跟进投影、COS 当前业务事实。",
+     outText:"cos_insight_runs(input_hash,input)；cos_insight_results(kind,payload)；cos_opportunity_memory_heads/versions(frontier)。",
+     keys:"opportunity_id 定位记忆头；base_version 防并发覆盖；frontier_hash 判断哪些证据变了。",
+     code:"cos_insight_opportunity_memory*.go · cos_followup_projection.go",
+     check:"无变化复用；新证据做增量；预算耗尽保留未处理范围；来源撤出或归属变化要复核；COS 展示的是已保存结果。",
+     example:"memory_head{opportunity_id:'op-55', version:7, run_id:'run-9'}；version{base_version:6, frontier:{'src/88231':'h1…'}, frontier_hash:'f2…'}；COS 读到需求=“南场120套报价待确认”，风险=“交期未确认”。"}
+  ];
+
+  const KEYROWS = [
+    ["原始行 → 来源坐标","company_code + wechat_id + talker + id；account_id + upstream_note_id","SourceRef / MaterialID"],
+    ["员工绑定 → SalesID/BindingID","user_id + source_system + source_account_id + version","employee_source_bindings"],
+    ["来源坐标 → 材料","kind + record_id","MaterialID = v1:kind:id"],
+    ["消息 → 解析","source_material_id","shared_material_items.current_parse_id"],
+    ["内容 → 解析复用","content_version / url_hash","shared_material_parses / shared_material_assets"],
+    ["来源对象 → 联系人","object_key（friend/wecom/phone/group）","contact_match_items → crm_contact_sources"],
+    ["事件 → 输入包","EventKey / ItemKey","packet.Key + input_fingerprint"],
+    ["模型 → 事项","activity key = digest(kind, evidence)；event_key + fragment_key","communication_activities"],
+    ["事项 → 业务对象","activity_id + object_kind + object_id","communication_activity_links"],
+    ["事项 → 回执证明","activity_id + run_id","communication_activity_proofs"],
+    ["商机 → 记忆","opportunity_id；base_version + frontier_hash","cos_opportunity_memory_heads / versions"],
+    ["记忆 → 展示","opportunity_id + version","cos_insight_results → COS 读取"]
+  ];
+
+  /* =========================================================
+     工具
+     ========================================================= */
+  const $ = (s, root) => (root || document).querySelector(s);
+  const $$ = (s, root) => Array.from((root || document).querySelectorAll(s));
+  function esc(s){
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  /* =========================================================
+     渲染：全链路
+     ========================================================= */
+  function renderPipeline(){
+    const root = $("#stageList");
+    root.innerHTML = STAGES.map(stage => `
+      <section class="stage" id="${stage.id}" style="--stage:${stage.color};--stage-soft:${stage.soft}">
+        <div class="stage-head">
+          <div class="stage-num">${stage.n}</div>
+          <h2 class="stage-title">${esc(stage.title)}</h2>
+          <p class="stage-sub">${esc(stage.sub)}</p>
+        </div>
+        <div class="stage-body">
+          ${stage.nodes.map(node => nodeHTML(node, stage)).join("")}
+        </div>
+      </section>
+    `).join("");
+
+    $$(".node", root).forEach(el => {
+      el.addEventListener("click", () => openNode(el.dataset.id));
+      el.addEventListener("mouseenter", () => highlight(el));
+      el.addEventListener("mouseleave", clearHighlight);
+      el.addEventListener("focus", () => highlight(el));
+      el.addEventListener("blur", clearHighlight);
+      el.addEventListener("keydown", e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); openNode(el.dataset.id); } });
+    });
+  }
+
+  function nodeHTML(node, stage){
+    const tags = (node.tables || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
+    return `<button class="node" type="button" data-id="${esc(node.id)}" data-rel="${esc((node.rel||[]).join(","))}" style="--stage:${stage.color};--stage-soft:${stage.soft}">
+      <span class="node-top"><span class="node-title">${esc(node.title)}</span><span class="node-type">${esc(node.type)}</span></span>
+      <span class="node-summary">${esc(node.summary)}</span>
+      ${tags ? `<span class="node-tables">${tags}</span>` : ""}
+    </button>`;
+  }
+
+  let hoverRels = [];
+  function highlight(el){
+    const rel = new Set((el.dataset.rel || "").split(",").filter(Boolean));
+    hoverRels = Array.from(rel);
+    $$(".node").forEach(n => {
+      const r = (n.dataset.rel || "").split(",");
+      if(n === el || r.some(x => rel.has(x))) n.classList.add("is-related");
+      else n.classList.add("is-dim");
+    });
+  }
+  function clearHighlight(){
+    $$(".node").forEach(n => n.classList.remove("is-related","is-dim"));
+    hoverRels = [];
+  }
+
+  /* =========================================================
+     详情抽屉
+     ========================================================= */
+  const sheet = $("#sheet"), backdrop = $("#backdrop");
+  let lastFocus = null;
+
+  function findNode(id){
+    for(const s of STAGES) for(const n of s.nodes) if(n.id === id) return {node:n, stage:s};
+    return null;
+  }
+  function findTable(name){
+    return TABLES.find(t => t.name === name || t.name.split(" / ").includes(name));
+  }
+  function openNode(id){
+    const found = findNode(id);
+    if(!found) return;
+    const {node, stage} = found;
+    lastFocus = document.activeElement;
+    $("#sheetTitle").textContent = node.title;
+    $("#sheetMeta").textContent = node.type + " · " + node.code;
+
+    let html = "";
+    if(node.detail) html += `<h4>它做什么</h4><p>${esc(node.detail)}</p>`;
+    html += `<h4>摘要</h4><p>${esc(node.summary)}</p>`;
+
+    if(node.tables && node.tables.length){
+      html += `<h4>涉及的表</h4>`;
+      node.tables.forEach(name => {
+        const t = findTable(name);
+        if(t){
+          html += `<p style="margin:0 0 4px"><code>${esc(t.schema)}.${esc(t.name)}</code> <span class="badge">${esc(t.db)}</span></p>`;
+          html += `<p style="color:var(--muted);font-size:12px;margin:0 0 10px">${esc(t.role)}</p>`;
+          html += `<div class="fields">${t.fields.slice(0,14).map(fieldHTML).join("")}</div>`;
+        } else {
+          html += `<p style="margin:0 0 6px"><code>${esc(name)}</code></p>`;
+        }
+      });
+    }
+
+    html += `<h4>代码入口</h4><div class="code-block">${esc(node.code)}</div>`;
+    html += `<h4>在这个阶段要核什么</h4><ul><li>权限：员工、页面、来源、记录分别核。</li><li>版本：来源 revision、内容 version、业务 version 分别核。</li><li>回执：已发出的模型请求先查原回执，不换号重发。</li></ul>`;
+
+    $("#sheetBody").innerHTML = html;
+    sheet.classList.add("open");
+    backdrop.classList.add("open");
+    document.body.style.overflow = "hidden";
+    setTimeout(() => $("#sheetClose").focus(), 60);
+  }
+  function closeSheet(){
+    sheet.classList.remove("open");
+    backdrop.classList.remove("open");
+    document.body.style.overflow = "";
+    if(lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  $("#sheetClose").addEventListener("click", closeSheet);
+  backdrop.addEventListener("click", closeSheet);
+  document.addEventListener("keydown", e => { if(e.key === "Escape" && sheet.classList.contains("open")) closeSheet(); });
+
+  function fieldHTML(f){
+    const [n,t,b] = f;
+    const badge = b ? `<b class="${String(b).includes("PK")?"pk":"fk"}">${esc(b)}</b>` : "";
+    return `<span class="field"><code>${esc(n)}</code><em>${esc(t)}</em>${badge}</span>`;
+  }
+
+  /* =========================================================
+     渲染：时序
+     ========================================================= */
+  function renderSequence(){
+    const list = $("#seqList");
+    list.innerHTML = STEPS.map((s,i) => `
+      <li class="step" data-i="${i}">
+        <div class="step-card">
+          <div class="step-route">${esc(s.from)}<i>→</i>${esc(s.to)}<i>·</i>${esc(s.route)}</div>
+          <div class="step-title">${i+1}. ${esc(s.title)}</div>
+          <div class="step-detail">${esc(s.detail)}</div>
+          <div class="step-tables">${s.tables.map(t => `<span>${esc(t)}</span>`).join("")}</div>
+        </div>
+      </li>
+    `).join("");
+  }
+
+  let seqTimer = null, seqIndex = 0;
+  const playBtn = $("#playBtn"), progressBar = $("#progressBar"), seqCount = $("#seqCount");
+  function setSeqProgress(n){
+    const steps = $$("#seqList .step");
+    steps.forEach((el,i) => {
+      el.classList.toggle("is-visible", i < n);
+      el.classList.toggle("is-active", i === n-1);
+    });
+    progressBar.style.width = Math.round(n / steps.length * 100) + "%";
+    seqCount.textContent = n + " / " + steps.length;
+  }
+  function playSequence(){
+    if(seqTimer){ clearInterval(seqTimer); seqTimer = null; }
+    const steps = $$("#seqList .step");
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(reduce){ setSeqProgress(steps.length); playBtn.textContent = "重播"; return; }
+    seqIndex = 0;
+    setSeqProgress(0);
+    playBtn.textContent = "暂停";
+    seqTimer = setInterval(() => {
+      seqIndex++;
+      setSeqProgress(seqIndex);
+      if(seqIndex >= steps.length){
+        clearInterval(seqTimer); seqTimer = null;
+        playBtn.textContent = "重播";
+      }
+    }, 620);
+  }
+  playBtn.addEventListener("click", () => {
+    if(seqTimer){ clearInterval(seqTimer); seqTimer = null; playBtn.textContent = "继续"; return; }
+    if(playBtn.textContent === "继续"){
+      playBtn.textContent = "暂停";
+      seqTimer = setInterval(() => {
+        seqIndex++;
+        setSeqProgress(seqIndex);
+        if(seqIndex >= STEPS.length){ clearInterval(seqTimer); seqTimer = null; playBtn.textContent = "重播"; }
+      }, 620);
+      return;
+    }
+    playSequence();
+  });
+
+  /* =========================================================
+     渲染：表结构
+     ========================================================= */
+  const domains = ["全部","采集","身份","解析","事项","分析","业务"];
+  let activeDomain = "全部";
+  function renderDomainChips(){
+    $("#domainChips").innerHTML = domains.map(d => `<button class="chip ${d===activeDomain?"on":""}" type="button" data-domain="${d}">${d}</button>`).join("");
+    $$("#domainChips .chip").forEach(chip => chip.addEventListener("click", () => {
+      activeDomain = chip.dataset.domain;
+      renderDomainChips();
+      filterTables();
+    }));
+  }
+  function renderTables(){
+    $("#tableList").innerHTML = TABLES.map(t => `
+      <article class="table-card" data-domain="${esc(t.domain)}">
+        <div class="tc-head">
+          <div class="tc-name">${esc(t.schema)}.${esc(t.name)}</div>
+          <div class="tc-meta">
+            <span class="badge db">${esc(t.db)}</span>
+            <span class="badge dom">${esc(t.domain)}</span>
+          </div>
+        </div>
+        <p class="tc-role">${esc(t.role)}</p>
+        <div class="fields">${t.fields.map(fieldHTML).join("")}</div>
+        <p class="tc-keys">连接键：<code>${esc(t.keys)}</code></p>
+        <p class="tc-note">${esc(t.note)}</p>
+      </article>
+    `).join("");
+  }
+  function filterTables(){
+    const q = ($("#tableSearch").value || "").trim().toLowerCase();
+    let shown = 0;
+    $$("#tableList .table-card").forEach(card => {
+      const idx = card.textContent.toLowerCase();
+      const okDomain = activeDomain === "全部" || card.dataset.domain === activeDomain;
+      const okText = !q || idx.includes(q);
+      const show = okDomain && okText;
+      card.hidden = !show;
+      if(show) shown++;
+    });
+    $("#filterCount").textContent = shown + " / " + TABLES.length;
+    $("#tableCount").textContent = TABLES.length + " 张关键表";
+    const empty = $("#tableEmpty");
+    if(empty) empty.remove();
+    if(shown === 0){
+      const p = document.createElement("p");
+      p.className = "empty"; p.id = "tableEmpty";
+      p.textContent = "没有匹配的表。试试只搜字段名，或切到「全部」。";
+      $("#tableList").appendChild(p);
+    }
+  }
+
+  /* =========================================================
+     渲染：串联
+     ========================================================= */
+  let traceIndex = 0;
+  function renderChain(){
+    $("#chain").innerHTML = TRACE.map((s,i) => `
+      <button class="chain-step" type="button" role="tab" aria-current="${i===traceIndex}" data-i="${i}">
+        <span class="chain-num">${i+1}</span>
+        <span class="chain-body">
+          <span class="chain-label">${esc(s.label)}</span>
+          <span class="chain-art">${esc(s.art)}</span>
+        </span>
+      </button>
+    `).join("");
+    $$("#chain .chain-step").forEach(b => b.addEventListener("click", () => setTrace(Number(b.dataset.i))));
+  }
+  function setTrace(i){
+    traceIndex = Math.max(0, Math.min(TRACE.length-1, i));
+    $$("#chain .chain-step").forEach((b,j) => b.setAttribute("aria-current", j===traceIndex ? "true" : "false"));
+    const s = TRACE[traceIndex];
+    $("#traceDetail").innerHTML = `
+      <div class="td-head">
+        <h3>${traceIndex+1}. ${esc(s.title)}</h3>
+        <span>${esc(s.art)}</span>
+      </div>
+      <div class="td-grid">
+        <div class="td-row"><div class="td-k">输入</div><div class="td-v">${esc(s.inText)}</div></div>
+        <div class="td-row"><div class="td-k">输出</div><div class="td-v">${esc(s.outText)}</div></div>
+        <div class="td-row"><div class="td-k">连接键</div><div class="td-v">${esc(s.keys)}</div></div>
+        <div class="td-row"><div class="td-k">本例</div><div class="td-v"><code>${esc(s.example)}</code></div></div>
+        <div class="td-row"><div class="td-k">代码</div><div class="td-v"><code>${esc(s.code)}</code></div></div>
+        <div class="td-row"><div class="td-k">要核什么</div><div class="td-v">${esc(s.check)}</div></div>
+      </div>
+      <div class="td-actions">
+        <button class="btn" type="button" id="tracePrev" ${traceIndex===0?"disabled":""}>上一步</button>
+        <button class="btn primary" type="button" id="traceNext" ${traceIndex===TRACE.length-1?"disabled":""}>下一步</button>
+      </div>
+    `;
+    const prev = $("#tracePrev"), next = $("#traceNext");
+    if(prev) prev.addEventListener("click", () => setTrace(traceIndex-1));
+    if(next) next.addEventListener("click", () => setTrace(traceIndex+1));
+  }
+  function renderKeys(){
+    $("#keysBody").innerHTML = KEYROWS.map(r => `<tr><td>${esc(r[0])}</td><td><code>${esc(r[1])}</code></td><td>${esc(r[2])}</td></tr>`).join("");
+  }
+
+  /* =========================================================
+     视图切换
+     ========================================================= */
+  function selectView(name, push){
+    const names = ["pipeline","sequence","tables","trace"];
+    if(!names.includes(name)) name = "pipeline";
+    $$(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.view === name ? "true" : "false"));
+    $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
+    if(push !== false){
+      try{ history.replaceState(null, "", "#" + name); }catch(e){}
+    }
+    if(name === "sequence"){
+      // 第一次进入时展示全部步骤，播放按钮可从 0 重播
+      const steps = $$("#seqList .step");
+      if(!steps.length) return;
+      if(!steps.some(s => s.classList.contains("is-visible"))) setSeqProgress(steps.length);
+    }
+    window.scrollTo({top:0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  }
+  $$(".tab").forEach(tab => tab.addEventListener("click", () => selectView(tab.dataset.view)));
+
+  $$(".hero-chain button").forEach(btn => btn.addEventListener("click", () => {
+    selectView("trace");
+    setTrace(Number(btn.dataset.step || 0));
+    document.getElementById("view-trace").scrollIntoView({behavior:"smooth", block:"start"});
+  }));
+
+  /* =========================================================
+     初始化
+     ========================================================= */
+  renderPipeline();
+  renderSequence();
+  renderDomainChips();
+  renderTables();
+  filterTables();
+  renderChain();
+  setTrace(0);
+  renderKeys();
+  setSeqProgress(STEPS.length);
+
+  $("#tableSearch").addEventListener("input", filterTables);
+
+  const initial = (location.hash || "").replace("#","");
+  if(initial) selectView(initial, false);
+})();
+</script>
+</body>
+</html>
