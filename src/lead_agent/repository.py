@@ -12,6 +12,14 @@ from uuid import uuid4
 from lead_agent.models import LeadCandidate, ReviewDecision, TargetProfile, TaskStatus
 
 
+class TaskCancelled(Exception):
+    pass
+
+
+class TaskDeadlineExceeded(Exception):
+    pass
+
+
 class ReviewConflict(Exception):
     pass
 
@@ -74,6 +82,8 @@ class AgentRepository:
                     model_output_tokens INTEGER NOT NULL DEFAULT 0,
                     model_usage_unknown_calls INTEGER NOT NULL DEFAULT 0,
                     model_duration_ms REAL NOT NULL DEFAULT 0,
+                    deadline_at TEXT,
+                    max_execution_seconds INTEGER NOT NULL DEFAULT 300,
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
@@ -113,7 +123,25 @@ class AgentRepository:
                     status TEXT NOT NULL,
                     version INTEGER NOT NULL DEFAULT 0,
                     decision_json TEXT,
+                    candidate_json TEXT,
+                    match_json TEXT,
+                    score_json TEXT,
                     UNIQUE (task_id, opportunity_id)
+                );
+                CREATE TABLE IF NOT EXISTS source_observations (
+                    task_id TEXT NOT NULL REFERENCES tasks(task_id),
+                    opportunity_id TEXT NOT NULL REFERENCES opportunities(opportunity_id),
+                    source_url TEXT NOT NULL,
+                    observed_at TEXT NOT NULL,
+                    evidence_json TEXT NOT NULL,
+                    PRIMARY KEY (task_id, opportunity_id, source_url, observed_at)
+                );
+                CREATE TABLE IF NOT EXISTS extraction_results (
+                    task_id TEXT NOT NULL REFERENCES tasks(task_id),
+                    candidate_key TEXT NOT NULL,
+                    source_hash TEXT NOT NULL,
+                    facts_json TEXT NOT NULL,
+                    PRIMARY KEY (task_id, candidate_key)
                 );
                 CREATE TABLE IF NOT EXISTS review_history (
                     history_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -175,9 +203,15 @@ class AgentRepository:
                 ("model_output_tokens", "INTEGER NOT NULL DEFAULT 0"),
                 ("model_usage_unknown_calls", "INTEGER NOT NULL DEFAULT 0"),
                 ("model_duration_ms", "REAL NOT NULL DEFAULT 0"),
+                ("deadline_at", "TEXT"),
+                ("max_execution_seconds", "INTEGER NOT NULL DEFAULT 300"),
             ):
                 if name not in task_columns:
                     db.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
+            review_columns = {row["name"] for row in db.execute("PRAGMA table_info(review_items)")}
+            for name in ("candidate_json", "match_json", "score_json"):
+                if name not in review_columns:
+                    db.execute(f"ALTER TABLE review_items ADD COLUMN {name} TEXT")
             opportunity_columns = {
                 row["name"] for row in db.execute("PRAGMA table_info(opportunities)")
             }
@@ -197,10 +231,11 @@ class AgentRepository:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT model_call_count FROM tasks WHERE task_id = ?", (task_id,)
+                "SELECT model_call_count, status, deadline_at FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
             if row is None:
                 raise KeyError("task not found")
+            self._check_active(row)
             if row["model_call_count"] >= max_calls:
                 return False
             db.execute(
@@ -209,6 +244,43 @@ class AgentRepository:
                 (task_id,),
             )
             return True
+
+    @staticmethod
+    def _check_active(row: sqlite3.Row) -> None:
+        if row["status"] in {TaskStatus.CANCEL_REQUESTED, TaskStatus.CANCELLED}:
+            raise TaskCancelled("task cancellation requested")
+        if row["deadline_at"] and datetime.fromisoformat(row["deadline_at"]) <= datetime.now(timezone.utc):
+            raise TaskDeadlineExceeded("task execution deadline exceeded")
+
+    def check_task_active(self, task_id: str, tenant_id: str) -> None:
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT status, deadline_at FROM tasks WHERE task_id = ? AND tenant_id = ?",
+                (task_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError("task not found")
+            self._check_active(row)
+
+    def get_extraction_result(self, task_id: str, candidate_key: str, source_hash: str) -> dict | None:
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT source_hash, facts_json FROM extraction_results WHERE task_id = ? AND candidate_key = ?",
+                (task_id, candidate_key),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["source_hash"] != source_hash:
+                raise ValueError("candidate source changed during task retry")
+            return json.loads(row["facts_json"])
+
+    def save_extraction_result(self, task_id: str, candidate_key: str, source_hash: str, facts: dict) -> None:
+        with self.connect() as db:
+            db.execute(
+                """INSERT INTO extraction_results(task_id, candidate_key, source_hash, facts_json)
+                   VALUES (?, ?, ?, ?) ON CONFLICT(task_id, candidate_key) DO NOTHING""",
+                (task_id, candidate_key, source_hash, _json(facts)),
+            )
 
     def finish_model_call(
         self,
@@ -248,6 +320,7 @@ class AgentRepository:
         profile: dict,
         idempotency_key: str,
         trace_id: str | None = None,
+        max_execution_seconds: int = 300,
     ) -> tuple[dict, bool]:
         request_hash = _hash({"tenant_id": tenant_id, "profile": profile})
         with self.connect() as db:
@@ -264,9 +337,9 @@ class AgentRepository:
                 task["target_profile"] = json.loads(task["target_profile"])
                 return task, False
             db.execute(
-                """INSERT INTO tasks(task_id, tenant_id, trace_id, target_profile, status)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (task_id, tenant_id, trace_id, _json(profile), TaskStatus.QUEUED),
+                """INSERT INTO tasks(task_id, tenant_id, trace_id, target_profile, status, max_execution_seconds)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (task_id, tenant_id, trace_id, _json(profile), TaskStatus.QUEUED, max_execution_seconds),
             )
             db.execute(
                 "INSERT INTO task_requests(tenant_id, idempotency_key, request_hash, task_id) VALUES (?, ?, ?, ?)",
@@ -289,14 +362,15 @@ class AgentRepository:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                """SELECT q.task_id, t.tenant_id, t.trace_id, t.target_profile, q.attempts
+                """SELECT q.task_id, t.tenant_id, t.trace_id, t.target_profile,
+                          t.max_execution_seconds, q.attempts
                    FROM task_queue q JOIN tasks t USING(task_id)
                    WHERE q.available_at <= ? AND (
                        q.status = 'QUEUED' OR
                        (q.status = 'PROCESSING' AND q.lease_until < ?)
-                   ) AND t.status != ?
+                   ) AND t.status NOT IN (?, ?, ?)
                    ORDER BY q.available_at, q.task_id LIMIT 1""",
-                (now_text, now_text, TaskStatus.CANCEL_REQUESTED),
+                (now_text, now_text, TaskStatus.CANCEL_REQUESTED, TaskStatus.CANCELLED, TaskStatus.FAILED),
             ).fetchone()
             if row is None:
                 return None
@@ -307,8 +381,11 @@ class AgentRepository:
                 (worker_id, lease_until, row["task_id"]),
             )
             db.execute(
-                "UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE task_id = ? AND status != ?",
-                (TaskStatus.RUNNING, row["task_id"], TaskStatus.CANCEL_REQUESTED),
+                """UPDATE tasks SET status = ?, deadline_at = COALESCE(deadline_at, ?),
+                   updated_at = CURRENT_TIMESTAMP WHERE task_id = ? AND status != ?""",
+                (TaskStatus.RUNNING,
+                 (now + timedelta(seconds=row["max_execution_seconds"])).isoformat(),
+                 row["task_id"], TaskStatus.CANCEL_REQUESTED),
             )
             result = dict(row)
             result["target_profile"] = json.loads(result["target_profile"])
@@ -325,6 +402,25 @@ class AgentRepository:
                    WHERE task_id = ? AND lease_owner = ?""",
                 (status, task_id, worker_id),
             )
+
+    def stop_task_job(self, task_id: str, worker_id: str, status: str, error: str | None = None) -> bool:
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            updated = db.execute(
+                """UPDATE task_queue SET status = ?, last_error = ?, lease_owner = NULL,
+                   lease_until = NULL, updated_at = CURRENT_TIMESTAMP
+                   WHERE task_id = ? AND lease_owner = ? AND status = 'PROCESSING'""",
+                (status, error, task_id, worker_id),
+            )
+            if updated.rowcount != 1:
+                return False
+            current = db.execute("SELECT status FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+            final = TaskStatus.CANCELLED if current["status"] in {TaskStatus.CANCEL_REQUESTED, TaskStatus.CANCELLED} else status
+            db.execute(
+                "UPDATE tasks SET status = ?, error = ?, updated_at = CURRENT_TIMESTAMP WHERE task_id = ?",
+                (final, error, task_id),
+            )
+            return True
 
     def renew_task_lease(
         self, task_id: str, worker_id: str, lease_seconds: int = 60
@@ -352,11 +448,23 @@ class AgentRepository:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT attempts FROM task_queue WHERE task_id = ? AND lease_owner = ?",
+                """SELECT q.attempts, t.status AS task_status FROM task_queue q
+                   JOIN tasks t USING(task_id) WHERE q.task_id = ? AND q.lease_owner = ?""",
                 (task_id, worker_id),
             ).fetchone()
             if row is None:
                 return "LEASE_LOST"
+            if row["task_status"] in {TaskStatus.CANCEL_REQUESTED, TaskStatus.CANCELLED}:
+                db.execute(
+                    """UPDATE task_queue SET status = 'CANCELLED', lease_owner = NULL,
+                       lease_until = NULL, updated_at = CURRENT_TIMESTAMP WHERE task_id = ?""",
+                    (task_id,),
+                )
+                db.execute(
+                    "UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE task_id = ?",
+                    (TaskStatus.CANCELLED, task_id),
+                )
+                return TaskStatus.CANCELLED
             if row["attempts"] >= max_attempts:
                 db.execute(
                     """UPDATE task_queue SET status = 'FAILED', last_error = ?, lease_owner = NULL,
@@ -386,11 +494,13 @@ class AgentRepository:
             row = db.execute("SELECT * FROM task_queue WHERE task_id = ?", (task_id,)).fetchone()
             return dict(row) if row else None
 
-    def create_task(self, task_id: str, tenant_id: str, profile: dict) -> None:
+    def create_task(self, task_id: str, tenant_id: str, profile: dict, max_execution_seconds: int = 300) -> None:
         with self.connect() as db:
             db.execute(
-                "INSERT INTO tasks(task_id, tenant_id, target_profile, status) VALUES (?, ?, ?, ?)",
-                (task_id, tenant_id, _json(profile), TaskStatus.QUEUED),
+                "INSERT INTO tasks(task_id, tenant_id, target_profile, status, deadline_at, max_execution_seconds) VALUES (?, ?, ?, ?, ?, ?)",
+                (task_id, tenant_id, _json(profile), TaskStatus.QUEUED,
+                 (datetime.now(timezone.utc) + timedelta(seconds=max_execution_seconds)).isoformat(),
+                 max_execution_seconds),
             )
 
     def get_task(self, task_id: str, tenant_id: str | None = None) -> dict | None:
@@ -462,17 +572,12 @@ class AgentRepository:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             task = db.execute(
-                "SELECT status FROM tasks WHERE task_id = ? AND tenant_id = ?",
+                "SELECT status, deadline_at FROM tasks WHERE task_id = ? AND tenant_id = ?",
                 (task_id, tenant_id),
             ).fetchone()
             if task is None:
                 raise KeyError("task not found")
-            if task["status"] in {TaskStatus.CANCEL_REQUESTED, TaskStatus.CANCELLED}:
-                db.execute(
-                    "UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE task_id = ?",
-                    (TaskStatus.CANCELLED, task_id),
-                )
-                return []
+            self._check_active(task)
             for row in scored_candidates:
                 candidate = LeadCandidate.model_validate(row["candidate"])
                 opportunity_id = hashlib.sha256(
@@ -483,10 +588,7 @@ class AgentRepository:
                            opportunity_id, tenant_id, dedup_key, candidate_json,
                            match_json, score_json, status
                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                       ON CONFLICT(tenant_id, dedup_key) DO UPDATE SET
-                           candidate_json = excluded.candidate_json,
-                           match_json = excluded.match_json,
-                           score_json = excluded.score_json""",
+                       ON CONFLICT(tenant_id, dedup_key) DO NOTHING""",
                     (
                         opportunity_id,
                         tenant_id,
@@ -506,19 +608,30 @@ class AgentRepository:
                     f"{task_id}:{opportunity_id}".encode("utf-8")
                 ).hexdigest()
                 db.execute(
-                    """INSERT OR IGNORE INTO review_items(item_id, task_id, opportunity_id, status)
-                       VALUES (?, ?, ?, 'PENDING')""",
-                    (item_id, task_id, opportunity_id),
+                    """INSERT OR IGNORE INTO review_items(
+                           item_id, task_id, opportunity_id, status,
+                           candidate_json, match_json, score_json)
+                       VALUES (?, ?, ?, 'PENDING', ?, ?, ?)""",
+                    (item_id, task_id, opportunity_id, _json(candidate.model_dump(mode="json")),
+                     _json(row["match"]), _json(row["score"])),
                 )
+                for evidence in candidate.evidence:
+                    db.execute(
+                        """INSERT OR IGNORE INTO source_observations(
+                               task_id, opportunity_id, source_url, observed_at, evidence_json)
+                           VALUES (?, ?, ?, ?, ?)""",
+                        (task_id, opportunity_id, str(evidence.source_url), evidence.observed_at,
+                         _json(evidence.model_dump(mode="json"))),
+                    )
                 actual = db.execute(
                     "SELECT item_id FROM review_items WHERE task_id = ? AND opportunity_id = ?",
                     (task_id, opportunity_id),
                 ).fetchone()
                 item_ids.append(actual["item_id"])
-        self.set_task_status(
-            task_id,
-            TaskStatus.WAITING_REVIEW if item_ids else TaskStatus.COMPLETED,
-        )
+            db.execute(
+                "UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE task_id = ?",
+                (TaskStatus.WAITING_REVIEW if item_ids else TaskStatus.COMPLETED, task_id),
+            )
         return item_ids
 
     def list_review_items(
@@ -538,8 +651,10 @@ class AgentRepository:
         with self.connect() as db:
             rows = db.execute(
                 """SELECT r.item_id, r.status AS review_status, r.version,
-                          o.opportunity_id, o.candidate_json, o.match_json,
-                          o.score_json, o.status AS opportunity_status, o.crm_record_id,
+                          o.opportunity_id, COALESCE(r.candidate_json, o.candidate_json) AS candidate_json,
+                          COALESCE(r.match_json, o.match_json) AS match_json,
+                          COALESCE(r.score_json, o.score_json) AS score_json,
+                          o.status AS opportunity_status, o.crm_record_id,
                           o.merged_into_opportunity_id, m.merge_request_id,
                           m.target_opportunity_id AS merge_target_opportunity_id,
                           m.status AS merge_status, m.version AS merge_version
@@ -722,7 +837,8 @@ class AgentRepository:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                """SELECT r.*, o.tenant_id, o.dedup_key, o.candidate_json
+                """SELECT r.*, o.tenant_id, o.dedup_key,
+                          COALESCE(r.candidate_json, o.candidate_json) AS review_candidate_json
                    FROM review_items r JOIN opportunities o USING(opportunity_id)
                    WHERE r.item_id = ? AND o.tenant_id = ?""",
                 (item_id, tenant_id),
@@ -764,11 +880,11 @@ class AgentRepository:
             followup_task_id = None
             if decision == ReviewDecision.NEED_MORE_DATA:
                 parent = db.execute(
-                    "SELECT target_profile, trace_id FROM tasks WHERE task_id = ?",
+                    "SELECT target_profile, trace_id, max_execution_seconds FROM tasks WHERE task_id = ?",
                     (row["task_id"],),
                 ).fetchone()
                 parent_profile = json.loads(parent["target_profile"])
-                candidate = json.loads(row["candidate_json"])
+                candidate = json.loads(row["review_candidate_json"])
                 parent_profile.update(
                     {
                         "target_company_domain": candidate["domain"],
@@ -788,8 +904,8 @@ class AgentRepository:
                 db.execute(
                     """INSERT INTO tasks(
                            task_id, tenant_id, trace_id, target_profile, status,
-                           parent_task_id, parent_review_item_id
-                       ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                           parent_task_id, parent_review_item_id, max_execution_seconds
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         followup_task_id,
                         tenant_id,
@@ -798,6 +914,7 @@ class AgentRepository:
                         TaskStatus.QUEUED,
                         row["task_id"],
                         item_id,
+                        parent["max_execution_seconds"],
                     ),
                 )
                 db.execute(
@@ -864,7 +981,7 @@ class AgentRepository:
                     "tenant_id": tenant_id,
                     "opportunity_id": row["opportunity_id"],
                     "dedup_key": row["dedup_key"],
-                    "candidate": json.loads(row["candidate_json"]),
+                    "candidate": json.loads(row["review_candidate_json"]),
                     "crm_action": crm_action or "create_or_update",
                 }
                 crm_key = hashlib.sha256(

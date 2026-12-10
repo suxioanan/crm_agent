@@ -13,11 +13,11 @@ from langgraph.types import Command
 from lead_agent.crm import CrmOutcomeUnknown, FakeCrmAdapter
 from lead_agent.graph import build_discovery_graph
 from lead_agent.models import LeadAgentState, TaskStatus
-from lead_agent.llm import ModelProvider
-from lead_agent.llm import ModelCallLimitExceeded
+from lead_agent.llm import ModelCallLimitExceeded, ModelOutputInvalid, ModelProvider
 from lead_agent.observability import log_event
 from lead_agent.providers import CandidateSource, CrmAdapter
-from lead_agent.repository import AgentRepository, LeaseLost
+from lead_agent.repository import AgentRepository, LeaseLost, TaskCancelled, TaskDeadlineExceeded
+from pydantic import ValidationError
 
 CURRENT_SCHEMA_VERSION = 2
 worker_logger = logging.getLogger("lead_agent.worker")
@@ -36,9 +36,11 @@ class AgentService:
         candidate_source: CandidateSource | None = None,
         model_provider: ModelProvider | None = None,
         model_max_calls_per_task: int = 50,
+        task_max_execution_seconds: int = 300,
     ) -> None:
         self.repository = repository
         self.crm = crm or FakeCrmAdapter()
+        self.task_max_execution_seconds = task_max_execution_seconds
         self._resume_locks: dict[str, Lock] = {}
         self._resume_locks_guard = Lock()
         self.graph = build_discovery_graph(
@@ -51,7 +53,7 @@ class AgentService:
 
     def create_task(self, tenant_id: str, target_profile: dict) -> dict:
         task_id = str(uuid4())
-        self.repository.create_task(task_id, tenant_id, target_profile)
+        self.repository.create_task(task_id, tenant_id, target_profile, self.task_max_execution_seconds)
         self.repository.set_task_status(task_id, TaskStatus.RUNNING)
         state: LeadAgentState = {
             "task_id": task_id,
@@ -82,6 +84,7 @@ class AgentService:
             profile=target_profile,
             idempotency_key=idempotency_key,
             trace_id=trace_id,
+            max_execution_seconds=self.task_max_execution_seconds,
         )
 
     def run_next_task(self, worker_id: str | None = None) -> dict | None:
@@ -99,8 +102,7 @@ class AgentService:
             attempt=job["attempts"],
         )
         if self.repository.get_task(job["task_id"], job["tenant_id"])["status"] == TaskStatus.CANCEL_REQUESTED:
-            self.repository.finish_task_job(job["task_id"], worker_id)
-            self.repository.set_task_status(job["task_id"], TaskStatus.CANCELLED)
+            self.repository.stop_task_job(job["task_id"], worker_id, TaskStatus.CANCELLED)
             log_event(
                 worker_logger,
                 "worker.task.cancelled",
@@ -125,18 +127,29 @@ class AgentService:
         heartbeat = Thread(target=renew_lease, daemon=True)
         heartbeat.start()
         try:
+            config = {"configurable": {"thread_id": job["task_id"]}}
+            if job["attempts"] > 1:
+                snapshot = self.graph.get_state(config)
+                if snapshot.values:
+                    if snapshot.values.get("schema_version") != CURRENT_SCHEMA_VERSION:
+                        raise IncompatibleCheckpoint("checkpoint schema version is incompatible")
+                    graph_input = None
+                else:
+                    graph_input = state
+            else:
+                graph_input = state
             self.graph.invoke(
-                state,
-                config={"configurable": {"thread_id": job["task_id"]}},
+                graph_input,
+                config=config,
             )
         except Exception as exc:
             stop_heartbeat.set()
             heartbeat.join(timeout=1)
-            if isinstance(exc, ModelCallLimitExceeded):
-                self.repository.set_task_status(job["task_id"], TaskStatus.FAILED, str(exc))
-                self.repository.finish_task_job(
-                    job["task_id"], worker_id, status="FAILED"
-                )
+            if isinstance(exc, TaskCancelled):
+                self.repository.stop_task_job(job["task_id"], worker_id, TaskStatus.CANCELLED)
+                outcome = TaskStatus.CANCELLED
+            elif isinstance(exc, (ModelCallLimitExceeded, TaskDeadlineExceeded, ModelOutputInvalid, ValidationError, ValueError, IncompatibleCheckpoint)):
+                self.repository.stop_task_job(job["task_id"], worker_id, TaskStatus.FAILED, str(exc))
                 outcome = TaskStatus.FAILED
             else:
                 outcome = self.repository.fail_task_job(job["task_id"], worker_id, str(exc))
@@ -152,8 +165,12 @@ class AgentService:
             return {"task_id": job["task_id"], "status": outcome, "error": str(exc)}
         stop_heartbeat.set()
         heartbeat.join(timeout=1)
-        self.repository.finish_task_job(job["task_id"], worker_id)
         result = self.repository.get_task(job["task_id"], job["tenant_id"])
+        if result["status"] in {TaskStatus.CANCEL_REQUESTED, TaskStatus.CANCELLED}:
+            self.repository.stop_task_job(job["task_id"], worker_id, TaskStatus.CANCELLED)
+            result = self.repository.get_task(job["task_id"], job["tenant_id"])
+        else:
+            self.repository.finish_task_job(job["task_id"], worker_id)
         log_event(
             worker_logger,
             "worker.task.waiting_review"
@@ -194,6 +211,7 @@ class AgentService:
             return self.repository.get_task(task_id, tenant_id)  # type: ignore[return-value]
         if task["status"] not in {TaskStatus.RUNNING, TaskStatus.FAILED}:
             raise ValueError(f"task cannot be resumed from {task['status']}")
+        self.repository.check_task_active(task_id, tenant_id)
         self.repository.set_task_status(task_id, TaskStatus.RUNNING)
         try:
             self.graph.invoke(None, config=config)

@@ -54,6 +54,7 @@ LEAD_AGENT_MODEL=deepseek-chat
 LEAD_AGENT_MODEL_TIMEOUT_SECONDS=60
 LEAD_AGENT_MODEL_MAX_CALLS_PER_TASK=50
 LEAD_AGENT_MODEL_MAX_OUTPUT_TOKENS=2048
+LEAD_AGENT_TASK_MAX_EXECUTION_SECONDS=300
 LEAD_AGENT_LLM_EXTRACTION_ENABLED=false
 # 在 .env 或进程环境中配置一个供应商密钥：
 DEEPSEEK_API_KEY=
@@ -67,6 +68,8 @@ DEEPSEEK_API_KEY=
 和商机评分仍由确定性规则完成。
 
 每个任务的 LLM 调用数受 `LEAD_AGENT_MODEL_MAX_CALLS_PER_TASK` 限制，耗尽后任务以失败终态结束且不进入队列重试。
+执行时限从 Worker 首次领取任务开始计算，重试沿用同一截止时间；每个节点在调用来源、模型和持久化前检查取消与时限。
+临时错误从 LangGraph checkpoint 恢复，已成功的逐条模型抽取按任务缓存，重试不会重复调用这些候选。
 任务记录包含模型调用数、失败数、输入/输出 Token、耗时和用量缺失次数。离线抽取评测工具位于
 `lead_agent.evaluation`，fixture 位于 `tests/fixtures/extraction_cases.json`；测试通过 mock Provider 执行，
 评测模块本身不会自动读取密钥或调用真实供应商。可通过 `evaluate_extraction(cases, provider)` 运行并用
@@ -74,6 +77,7 @@ DEEPSEEK_API_KEY=
 
 Graph 搜索节点通过 LangChain `candidate_search` 工具调用 `CandidateSource`。工具校验 ICP 结构和候选数上限；
 fixture 与后续真实来源 Adapter 共用该边界。
+候选域名、官网和证据 URL 在入库前规范化；同租户相同域名映射到同一商机 ID。每个任务的审核项保存当次候选、匹配和评分快照，来源证据按任务追加记录，后续补充不会覆盖旧审核项。
 
 审核项持久化后，Graph 在 `human_review` interrupt 节点暂停并保存 checkpoint。每项通过、拒绝、补充信息或合并
 决定后继续等待；同一任务的所有审核项都有决定时，审核服务恢复 Graph。checkpoint schema 当前为 v2，旧版本

@@ -18,6 +18,10 @@ class ModelProviderError(RuntimeError):
     """Raised when a model request fails or returns invalid structured data."""
 
 
+class ModelOutputInvalid(ModelProviderError):
+    """Raised when a completed model response fails structured validation."""
+
+
 class ModelCallLimitExceeded(RuntimeError):
     """Raised when a task has exhausted its configured model-call budget."""
 
@@ -142,7 +146,8 @@ class OpenAICompatibleProvider:
                 ),
             )
         except Exception as exc:
-            raise ModelProviderError(
+            error_type = ModelOutputInvalid if isinstance(exc, (ValueError, TypeError)) else ModelProviderError
+            raise error_type(
                 f"{self.provider_name} structured generation failed ({type(exc).__name__})"
             ) from None
 

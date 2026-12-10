@@ -21,6 +21,23 @@ def test_candidate_source_contract_returns_schema_valid_candidates(profile):
     assert candidate.evidence[0].source_url.host == candidate.domain
 
 
+def test_candidate_normalizes_identity_and_evidence_urls():
+    source = dict(FixtureCandidateSource().candidates[0])
+    source["domain"] = "WWW.SMART-FACTORY.EXAMPLE."
+    source["website"] = "HTTPS://WWW.SMART-FACTORY.EXAMPLE:443/#fragment"
+    source["evidence"] = [{
+        **source["evidence"][0],
+        "source_url": "HTTPS://WWW.SMART-FACTORY.EXAMPLE:443/jobs/1#fragment",
+    }]
+
+    normalized = LeadCandidate.model_validate(source)
+    assert normalized.dedup_key == "smart-factory.example"
+    assert str(normalized.website) == "https://www.smart-factory.example/"
+    assert str(normalized.evidence[0].source_url) == "https://www.smart-factory.example/jobs/1"
+    with pytest.raises(ValidationError, match="domain must match website host"):
+        LeadCandidate.model_validate({**source, "domain": "unrelated.example"})
+
+
 def test_candidate_source_is_exposed_as_validated_langchain_tool(profile):
     source = FixtureCandidateSource()
     tool = create_candidate_search_tool(source)
@@ -51,6 +68,7 @@ def test_runtime_settings_read_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("LEAD_AGENT_PORT", "8123")
     monkeypatch.setenv("LEAD_AGENT_WORKER_POLL_SECONDS", "0.5")
     monkeypatch.setenv("LEAD_AGENT_LLM_EXTRACTION_ENABLED", "true")
+    monkeypatch.setenv("LEAD_AGENT_TASK_MAX_EXECUTION_SECONDS", "120")
 
     settings = RuntimeSettings.from_env()
 
@@ -60,3 +78,4 @@ def test_runtime_settings_read_environment(monkeypatch, tmp_path):
     assert settings.port == 8123
     assert settings.worker_poll_seconds == 0.5
     assert settings.llm_extraction_enabled is True
+    assert settings.task_max_execution_seconds == 120

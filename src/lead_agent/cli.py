@@ -43,6 +43,7 @@ def serve(
             checkpoint or settings.checkpoint_path,
             model_provider=configured_extraction_provider(settings),
             model_max_calls_per_task=settings.model_max_calls_per_task,
+            task_max_execution_seconds=settings.task_max_execution_seconds,
         ),
         host=host or settings.host,
         port=port or settings.port,
@@ -86,6 +87,7 @@ def demo(
             checkpointer,
             model_provider=configured_extraction_provider(settings),
             model_max_calls_per_task=settings.model_max_calls_per_task,
+            task_max_execution_seconds=settings.task_max_execution_seconds,
         )
         task = service.create_task("demo-tenant", DEFAULT_PROFILE)
         items = service.list_review_items(task["task_id"], "demo-tenant")
@@ -131,6 +133,7 @@ def worker(
             checkpointer,
             model_provider=configured_extraction_provider(settings),
             model_max_calls_per_task=settings.model_max_calls_per_task,
+            task_max_execution_seconds=settings.task_max_execution_seconds,
         )
         while True:
             results = service.drain_task_queue(limit=100)

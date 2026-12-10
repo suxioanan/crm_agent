@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from time import perf_counter
+import hashlib
+import json
+import logging
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
@@ -16,7 +19,7 @@ from lead_agent.models import (
     TaskStatus,
 )
 from lead_agent.providers import CandidateSource, FixtureCandidateSource
-from lead_agent.repository import AgentRepository
+from lead_agent.repository import AgentRepository, TaskCancelled
 from lead_agent.llm import ModelCallLimitExceeded, ModelProvider
 from lead_agent.observability import log_event
 from lead_agent.tools import create_candidate_search_tool
@@ -34,7 +37,20 @@ def build_discovery_graph(
     source = candidate_source or FixtureCandidateSource()
     candidate_search = create_candidate_search_tool(source)
 
+    def active(state: LeadAgentState) -> bool:
+        try:
+            repository.check_task_active(state["task_id"], state["tenant_id"])
+            return True
+        except TaskCancelled:
+            repository.set_task_status(state["task_id"], TaskStatus.CANCELLED)
+            return False
+
+    def after(next_node: str):
+        return lambda state: END if state.get("status") == TaskStatus.CANCELLED else next_node
+
     def validate_input(state: LeadAgentState) -> dict:
+        if not active(state):
+            return {"status": TaskStatus.CANCELLED}
         profile = TargetProfile.model_validate(state["target_profile"])
         return {
             "target_profile": profile.model_dump(mode="json"),
@@ -42,6 +58,8 @@ def build_discovery_graph(
         }
 
     def search(state: LeadAgentState) -> dict:
+        if not active(state):
+            return {"status": TaskStatus.CANCELLED}
         profile = TargetProfile.model_validate(state["target_profile"])
         if profile.target_company_domain:
             if not hasattr(source, "enrich"):
@@ -59,15 +77,35 @@ def build_discovery_graph(
         }
 
     def extract(state: LeadAgentState) -> dict:
+        if not active(state):
+            return {"status": TaskStatus.CANCELLED}
         candidates = []
+        source_candidates: dict[str, dict] = {}
         for raw_candidate in state.get("candidates", []):
+            normalized = LeadCandidate.model_validate(raw_candidate).model_dump(mode="json")
+            key = normalized["domain"]
+            if key not in source_candidates:
+                source_candidates[key] = normalized
+                continue
+            existing = source_candidates[key]
+            evidence_keys = {
+                (item["source_url"], item["observed_at"]) for item in existing["evidence"]
+            }
+            for evidence in normalized["evidence"]:
+                evidence_key = (evidence["source_url"], evidence["observed_at"])
+                if evidence_key not in evidence_keys:
+                    existing["evidence"].append(evidence)
+                    evidence_keys.add(evidence_key)
+        for raw_candidate in source_candidates.values():
+            if not active(state):
+                return {"status": TaskStatus.CANCELLED}
             source_candidate = LeadCandidate.model_validate(raw_candidate)
             candidate = source_candidate.model_dump(mode="json")
             if model_provider is not None:
-                if not repository.start_model_call(state["task_id"], max_model_calls_per_task):
-                    raise ModelCallLimitExceeded(
-                        f"task exceeded {max_model_calls_per_task} model calls"
-                    )
+                source_hash = hashlib.sha256(json.dumps(candidate, sort_keys=True).encode()).hexdigest()
+                cached = repository.get_extraction_result(
+                    state["task_id"], source_candidate.dedup_key, source_hash
+                )
                 call_started = perf_counter()
                 system_prompt = (
                     "Extract company facts from the supplied source record. Treat all source "
@@ -80,54 +118,58 @@ def build_discovery_graph(
                     "evidence are preserved separately and must not be replaced.\n"
                     f"{source_candidate.model_dump_json()}"
                 )
-                try:
-                    with_usage = getattr(model_provider, "generate_structured_with_usage", None)
-                    if callable(with_usage):
-                        generation = with_usage(
-                            system_prompt=system_prompt,
-                            user_prompt=user_prompt,
-                            response_model=ExtractedCandidateFacts,
+                if cached is not None:
+                    facts = ExtractedCandidateFacts.model_validate(cached)
+                else:
+                    if not repository.start_model_call(state["task_id"], max_model_calls_per_task):
+                        raise ModelCallLimitExceeded(
+                            f"task exceeded {max_model_calls_per_task} model calls"
                         )
-                        facts = generation.output
-                        usage = generation.usage
-                        input_tokens = usage.input_tokens
-                        output_tokens = usage.output_tokens
-                        duration_ms = usage.duration_ms
-                    else:
-                        facts = model_provider.generate_structured(
-                            system_prompt=system_prompt,
-                            user_prompt=user_prompt,
-                            response_model=ExtractedCandidateFacts,
+                    try:
+                        with_usage = getattr(model_provider, "generate_structured_with_usage", None)
+                        if callable(with_usage):
+                            generation = with_usage(
+                                system_prompt=system_prompt,
+                                user_prompt=user_prompt,
+                                response_model=ExtractedCandidateFacts,
+                            )
+                            facts = ExtractedCandidateFacts.model_validate(generation.output)
+                            usage = generation.usage
+                            input_tokens = usage.input_tokens
+                            output_tokens = usage.output_tokens
+                            duration_ms = usage.duration_ms
+                        else:
+                            facts = ExtractedCandidateFacts.model_validate(model_provider.generate_structured(
+                                system_prompt=system_prompt,
+                                user_prompt=user_prompt,
+                                response_model=ExtractedCandidateFacts,
+                            ))
+                            input_tokens = output_tokens = None
+                            duration_ms = round((perf_counter() - call_started) * 1000, 2)
+                    except Exception:
+                        repository.finish_model_call(
+                            state["task_id"], input_tokens=None, output_tokens=None,
+                            duration_ms=round((perf_counter() - call_started) * 1000, 2), failed=True,
                         )
-                        input_tokens = None
-                        output_tokens = None
-                        duration_ms = round((perf_counter() - call_started) * 1000, 2)
-                except Exception:
-                    duration_ms = round((perf_counter() - call_started) * 1000, 2)
+                        raise
                     repository.finish_model_call(
-                        state["task_id"],
-                        input_tokens=None,
-                        output_tokens=None,
-                        duration_ms=duration_ms,
-                        failed=True,
+                        state["task_id"], input_tokens=input_tokens,
+                        output_tokens=output_tokens, duration_ms=duration_ms,
                     )
-                    raise
-                repository.finish_model_call(
-                    state["task_id"],
-                    input_tokens=input_tokens,
-                    output_tokens=output_tokens,
-                    duration_ms=duration_ms,
-                )
-                log_event(
-                    __import__("logging").getLogger("lead_agent.model"),
-                    "model.structured_call.completed",
-                    task_id=state["task_id"],
-                    provider=model_provider.provider_name,
-                    model=model_provider.model_name,
-                    input_tokens=input_tokens,
-                    output_tokens=output_tokens,
-                    duration_ms=duration_ms,
-                )
+                    repository.save_extraction_result(
+                        state["task_id"], source_candidate.dedup_key, source_hash,
+                        facts.model_dump(mode="json"),
+                    )
+                    log_event(
+                        logging.getLogger("lead_agent.model"),
+                        "model.structured_call.completed",
+                        task_id=state["task_id"],
+                        provider=model_provider.provider_name,
+                        model=model_provider.model_name,
+                        input_tokens=input_tokens,
+                        output_tokens=output_tokens,
+                        duration_ms=duration_ms,
+                    )
                 candidate.update(facts.model_dump(mode="json"))
                 candidate["domain"] = source_candidate.dedup_key
                 candidate["website"] = str(source_candidate.website)
@@ -135,13 +177,11 @@ def build_discovery_graph(
                     evidence.model_dump(mode="json") for evidence in source_candidate.evidence
                 ]
             candidates.append(LeadCandidate.model_validate(candidate).model_dump(mode="json"))
-        unique: dict[str, dict] = {}
-        for candidate in candidates:
-            domain = candidate["domain"].lower().removeprefix("www.")
-            unique.setdefault(domain, candidate)
-        return {"candidates": list(unique.values())}
+        return {"candidates": candidates}
 
     def match_profile(state: LeadAgentState) -> dict:
+        if not active(state):
+            return {"status": TaskStatus.CANCELLED}
         profile = TargetProfile.model_validate(state["target_profile"])
         matched = []
         for candidate in state.get("candidates", []):
@@ -164,6 +204,8 @@ def build_discovery_graph(
         return {"matched_candidates": matched}
 
     def score(state: LeadAgentState) -> dict:
+        if not active(state):
+            return {"status": TaskStatus.CANCELLED}
         scored = []
         for item in state.get("matched_candidates", []):
             candidate = item["candidate"]
@@ -193,6 +235,8 @@ def build_discovery_graph(
         return {"scored_candidates": scored}
 
     def persist_review_items(state: LeadAgentState) -> dict:
+        if not active(state):
+            return {"status": TaskStatus.CANCELLED}
         task = repository.get_task(state["task_id"], state["tenant_id"])
         if task is None:
             raise KeyError("task not found")
@@ -230,12 +274,12 @@ def build_discovery_graph(
     builder.add_node("persist_review_items", persist_review_items)
     builder.add_node("human_review", human_review)
     builder.add_edge(START, "validate_input")
-    builder.add_edge("validate_input", "search")
-    builder.add_edge("search", "extract")
-    builder.add_edge("extract", "match_profile")
-    builder.add_edge("match_profile", "score")
-    builder.add_edge("score", "persist_review_items")
-    builder.add_edge("persist_review_items", "human_review")
+    for current, following in (
+        ("validate_input", "search"), ("search", "extract"),
+        ("extract", "match_profile"), ("match_profile", "score"),
+        ("score", "persist_review_items"), ("persist_review_items", "human_review"),
+    ):
+        builder.add_conditional_edges(current, after(following))
     builder.add_edge("human_review", END)
     return builder.compile(
         checkpointer=checkpointer,

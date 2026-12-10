@@ -20,6 +20,7 @@ from lead_agent.repository import (
     AgentRepository,
     IdempotencyConflict,
     ReviewConflict,
+    TaskDeadlineExceeded,
 )
 from lead_agent.service import AgentService
 from lead_agent.service import IncompatibleCheckpoint
@@ -72,6 +73,7 @@ def create_app(
     crm: CrmAdapter | None = None,
     model_provider: ModelProvider | None = None,
     model_max_calls_per_task: int = 50,
+    task_max_execution_seconds: int = 300,
 ) -> FastAPI:
     db_path = Path(db_path)
     checkpoint_path = Path(checkpoint_path)
@@ -89,6 +91,7 @@ def create_app(
                 candidate_source=candidate_source,
                 model_provider=model_provider,
                 model_max_calls_per_task=model_max_calls_per_task,
+                task_max_execution_seconds=task_max_execution_seconds,
             )
             yield
 
@@ -208,7 +211,7 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except IncompatibleCheckpoint as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        except ValueError as exc:
+        except (ValueError, TaskDeadlineExceeded) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @app.post("/internal/lead-agent/review-items/{item_id}/decision")

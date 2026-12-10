@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import ValidationError
@@ -11,6 +13,178 @@ from lead_agent.repository import AgentRepository, IdempotencyConflict, LeaseLos
 from lead_agent.providers import FixtureCandidateSource
 from lead_agent.service import AgentService, IncompatibleCheckpoint
 from lead_agent.crm import CrmOutcomeUnknown
+
+
+def test_worker_retry_reuses_checkpoint_and_successful_extractions(tmp_path, profile):
+    class CountingSource(FixtureCandidateSource):
+        def __init__(self):
+            super().__init__()
+            self.searches = 0
+
+        def search(self, target_profile, max_results):
+            self.searches += 1
+            return super().search(target_profile, max_results)
+
+    class FlakyProvider:
+        provider_name = "test"
+        model_name = "test-model"
+
+        def __init__(self):
+            self.calls = []
+            self.failed = False
+
+        def generate_structured(self, *, system_prompt, user_prompt, response_model):
+            self.calls.append(user_prompt)
+            if len(self.calls) == 2 and not self.failed:
+                self.failed = True
+                raise RuntimeError("temporary model outage")
+            return response_model(
+                company_name="抽取企业", normalized_name="抽取企业",
+                industry=["制造业"], location="上海", business_signals=[], confidence=0.9,
+            )
+
+    repository = AgentRepository(tmp_path / "agent.sqlite")
+    source = CountingSource()
+    provider = FlakyProvider()
+    with SqliteSaver.from_conn_string(str(tmp_path / "checkpoints.sqlite")) as saver:
+        agent = AgentService(repository, saver, candidate_source=source, model_provider=provider)
+        task, _ = agent.enqueue_task("tenant-a", profile, "flaky-extraction")
+        first = agent.run_next_task("worker-a")
+        assert first["status"] == TaskStatus.QUEUED
+        with repository.connect() as db:
+            db.execute("UPDATE task_queue SET available_at = ? WHERE task_id = ?", (
+                (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(), task["task_id"]
+            ))
+        second = agent.run_next_task("worker-a")
+        assert second["status"] == TaskStatus.WAITING_REVIEW
+    assert source.searches == 1
+    assert len(provider.calls) == 3
+    assert repository.get_task(task["task_id"], "tenant-a")["model_call_count"] == 3
+
+
+def test_task_deadline_is_terminal_without_source_call(tmp_path, profile):
+    class CountingSource(FixtureCandidateSource):
+        def __init__(self):
+            super().__init__()
+            self.calls = 0
+
+        def search(self, target_profile, max_results):
+            self.calls += 1
+            return super().search(target_profile, max_results)
+
+    repository = AgentRepository(tmp_path / "agent.sqlite")
+    source = CountingSource()
+    with SqliteSaver.from_conn_string(str(tmp_path / "checkpoints.sqlite")) as saver:
+        agent = AgentService(repository, saver, candidate_source=source)
+        task, _ = agent.enqueue_task("tenant-a", profile, "expired-task")
+        with repository.connect() as db:
+            db.execute("UPDATE tasks SET deadline_at = ? WHERE task_id = ?", (
+                (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(), task["task_id"]
+            ))
+        result = agent.run_next_task("worker-a")
+    assert result["status"] == TaskStatus.FAILED
+    assert repository.get_task_job(task["task_id"])["status"] == "FAILED"
+    assert source.calls == 0
+
+
+def test_cancel_during_search_stops_before_extraction(tmp_path, profile):
+    repository = AgentRepository(tmp_path / "agent.sqlite")
+
+    class CancellingSource(FixtureCandidateSource):
+        def search(self, target_profile, max_results):
+            repository.request_cancel(task["task_id"], "tenant-a")
+            return super().search(target_profile, max_results)
+
+    with SqliteSaver.from_conn_string(str(tmp_path / "checkpoints.sqlite")) as saver:
+        agent = AgentService(repository, saver, candidate_source=CancellingSource())
+        task, _ = agent.enqueue_task("tenant-a", profile, "cancel-search")
+        result = agent.run_next_task("worker-a")
+    assert result["status"] == TaskStatus.CANCELLED
+    assert repository.list_review_items(task["task_id"], "tenant-a") == []
+    assert repository.get_task_job(task["task_id"])["status"] == "CANCELLED"
+
+
+def test_cancel_during_failed_search_does_not_requeue(tmp_path, profile):
+    repository = AgentRepository(tmp_path / "agent.sqlite")
+
+    class FailingSource(FixtureCandidateSource):
+        def search(self, target_profile, max_results):
+            repository.request_cancel(task["task_id"], "tenant-a")
+            raise RuntimeError("temporary search failure")
+
+    with SqliteSaver.from_conn_string(str(tmp_path / "checkpoints.sqlite")) as saver:
+        agent = AgentService(repository, saver, candidate_source=FailingSource())
+        task, _ = agent.enqueue_task("tenant-a", profile, "cancel-search-failure")
+        result = agent.run_next_task("worker-a")
+    assert result["status"] == TaskStatus.CANCELLED
+    assert repository.get_task_job(task["task_id"])["status"] == "CANCELLED"
+    assert repository.claim_next_task("worker-b") is None
+
+
+def test_repeated_company_keeps_old_review_snapshot_and_both_sources(tmp_path, profile):
+    first_candidate = dict(FixtureCandidateSource().candidates[0])
+    first_candidate["evidence"] = [dict(first_candidate["evidence"][0])]
+    second_candidate = dict(first_candidate)
+    second_candidate["company_name"] = "更新后的名称"
+    second_candidate["evidence"] = [{
+        **first_candidate["evidence"][0],
+        "source_url": "https://smart-factory.example/news/new",
+        "summary": "新证据", "observed_at": "2026-12-10T00:00:00Z",
+    }]
+    repository = AgentRepository(tmp_path / "agent.sqlite")
+    with SqliteSaver.from_conn_string(str(tmp_path / "checkpoints.sqlite")) as saver:
+        agent = AgentService(repository, saver, candidate_source=FixtureCandidateSource([first_candidate]))
+        first_task = agent.create_task("tenant-a", profile)
+        first_item = agent.list_review_items(first_task["task_id"], "tenant-a")[0]
+        agent_with_update = AgentService(repository, saver, candidate_source=FixtureCandidateSource([second_candidate]))
+        second_task = agent_with_update.create_task("tenant-a", profile)
+        second_item = agent_with_update.list_review_items(second_task["task_id"], "tenant-a")[0]
+
+    assert first_item["opportunity_id"] == second_item["opportunity_id"]
+    assert repository.list_review_items(first_task["task_id"], "tenant-a")[0]["candidate"]["company_name"] == first_candidate["company_name"]
+    assert second_item["candidate"]["company_name"] == "更新后的名称"
+    with repository.connect() as db:
+        sources = db.execute(
+            "SELECT task_id, source_url FROM source_observations WHERE opportunity_id = ?",
+            (first_item["opportunity_id"],),
+        ).fetchall()
+    assert {row["task_id"] for row in sources} == {first_task["task_id"], second_task["task_id"]}
+
+
+def test_duplicate_candidates_merge_evidence_before_model_calls(tmp_path, profile):
+    original = dict(FixtureCandidateSource().candidates[0])
+    duplicate = dict(original)
+    duplicate["domain"] = "WWW.SMART-FACTORY.EXAMPLE."
+    duplicate["website"] = "https://www.smart-factory.example/"
+    duplicate["evidence"] = [{
+        **original["evidence"][0],
+        "source_url": "https://smart-factory.example/news/latest",
+    }]
+
+    class CountingProvider:
+        provider_name = "test"
+        model_name = "test-model"
+
+        def __init__(self):
+            self.calls = 0
+
+        def generate_structured(self, *, system_prompt, user_prompt, response_model):
+            self.calls += 1
+            return response_model(
+                company_name="示例智造科技有限公司", normalized_name="示例智造科技",
+                industry=["制造业"], location="上海", business_signals=[], confidence=0.8,
+            )
+
+    provider = CountingProvider()
+    repository = AgentRepository(tmp_path / "agent.sqlite")
+    with SqliteSaver.from_conn_string(str(tmp_path / "checkpoints.sqlite")) as saver:
+        agent = AgentService(repository, saver,
+                             candidate_source=FixtureCandidateSource([original, duplicate]),
+                             model_provider=provider)
+        task = agent.create_task("tenant-a", profile)
+        item = agent.list_review_items(task["task_id"], "tenant-a")[0]
+    assert provider.calls == 1
+    assert len(item["candidate"]["evidence"]) == 2
 
 
 def test_graph_extraction_uses_structured_model_facts_and_preserves_source_evidence(
