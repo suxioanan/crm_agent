@@ -114,6 +114,8 @@ Agent Worker -> Spring Boot 内部 CRM API（审核通过后写入）
 
 首期优先复用现有消息队列和运维设施；若没有可复用队列，则在 PoC 阶段选定一种任务队列实现，不同时引入 Celery、RQ 和其他 MQ。定时调度可以由现有调度平台触发创建任务，第一期不要求 Worker 自带调度器。需要明确队列投递至少一次时的消费幂等、可见性超时/租约、死信或失败任务处理，以及 Worker 横向扩展和并发限制。
 
+本项目当前 PoC 使用 SQLite 队列表验证入队、幂等、租约续期/过期重领和失败重试；这是本地开发适配器，不代表生产队列选型。生产环境接入前需将任务队列替换为已确认的消息基础设施，并验证事务 outbox、重复投递、积压和死信处理。
+
 ### 2.3 组件分工
 
 ```text
@@ -122,15 +124,19 @@ LangGraph
 ├── extract_node         抽取结构化信息
 ├── match_node           匹配客户画像
 ├── score_node           商机评分
-├── review_node          等待人工审核
-└── crm_node             幂等写入 CRM
+├── persist_review_items 保存待审核项
+└── human_review         interrupt 等待所有审核项决策后恢复
 
 LangChain
 ├── ChatModel            调用大语言模型
 ├── StructuredOutput     输出 LeadCandidate 等结构化对象
 ├── SearchTool           调用搜索或数据源
-├── ExtractTool          网页正文和字段提取
-└── CrmTool              对接 CRM Adapter
+└── ExtractTool          网页正文和字段提取
+
+审核 API / CRM Worker
+├── 记录逐项审核决策
+├── 生成幂等 CRM 写入命令
+└── 通过 Spring Boot 内部 API 执行 CRM upsert
 
 普通代码 / 业务服务
 ├── schema 校验
@@ -148,17 +154,18 @@ LangChain
 
 ```text
 CREATED
-  -> SEARCHING
-  -> EXTRACTING
-  -> MATCHING
-  -> SCORING
-  -> WAITING_REVIEW
-      ├── APPROVED -> SAVING -> COMPLETED
-      ├── REJECTED -> COMPLETED
-      └── NEED_MORE_DATA -> EXTRACTING
+  -> QUEUED
+  -> RUNNING (搜索、抽取、匹配、评分)
+  -> WAITING_REVIEW (候选与审核项已持久化，发现执行结束)
+
+审核项独立流转：
+PENDING -> APPROVED -> SYNC_PENDING -> SYNCED
+        ├── REJECTED
+        ├── NEED_MORE_DATA -> 定向补充任务
+        └── MERGE_PENDING -> 人工确认合并目标
 ```
 
-任何节点出现可重试错误时进入 `RETRYING`；超过重试上限进入 `FAILED`，并保留失败原因和最后状态。
+任务级错误按重试策略重新入队；超过重试上限进入 `FAILED` 或 `PARTIAL_COMPLETED`，并保留失败原因和最后状态。单条 CRM 同步失败只更新对应商机/审核项状态，不应让整批发现任务回滚。
 
 ### 3.2 输入：客户画像 ICP
 
@@ -318,11 +325,15 @@ CREATED
 }
 ```
 
-首期推荐把“发现与审核”解耦：Graph 完成候选处理后，将审核项持久化并把任务置为 `WAITING_REVIEW`，随后结束本次执行；审核列表和逐条决策由业务 API 读写数据库，不要求整个任务 Graph 因一条审核而暂停。每次审核决策以审核项为粒度记录版本和事件。通过的审核项产生 CRM 写入命令；需要补充信息的审核项创建定向补充任务/Graph 执行，不重跑整批候选。
+审核列表和逐条决策仍由业务 API 读写数据库，每次决策以审核项为粒度记录版本和事件。当前 PoC 在审核项持久化后让任务 Graph 进入 `human_review` interrupt，并以任务 `task_id` 作为 `thread_id`；审核 API 记录每条决定，当该任务所有审核项都有决定后通过 `Command(resume=...)` 恢复 Graph。这样 Graph 的审核节点有明确的暂停/恢复语义，同时逐条审核状态仍以业务数据库为准。需要补充信息或合并的审核决定也算完成本轮人工审核，但其业务状态可继续保持待处理。
 
-LangGraph `interrupt/checkpoint` 仍可用于需要人工输入后继续的单项流程，但若采用，必须明确一个 `thread_id` 对应一个任务还是一个审核项，并保证并行或逐条审核不会互相阻塞。PoC 应覆盖暂停、恢复、重复提交审核和重复投递命令。
+通过的审核项产生 CRM 写入命令，由独立 Worker 异步执行，不在可重放的 Graph 节点直接调用 CRM。需要补充信息时创建定向补充任务/Graph 执行，不重跑整批候选。PoC 覆盖暂停、逐条决策、全部决定后恢复、重复提交和 CRM 命令幂等。
 
-### 3.8 CRM 入库节点
+当前 PoC 的补充信息审核要求明确提供 `requested_fields`，并依据原商机域名创建新的定向任务；该任务走 `CandidateSource.enrich`，不重新执行全量搜索。重复商机审核必须指定同租户目标商机，生成带版本号的合并请求；另一个审核者可显式确认或拒绝。确认只更新 Agent 本地合并关系，真实 CRM 合并行为留待 CRM Adapter 契约和服务能力确定后接入。
+
+模型调用预算由 `LEAD_AGENT_MODEL_MAX_CALLS_PER_TASK` 配置并在每次调用前原子预留。用量记录包含调用数、失败数、输入/输出 Token、累计耗时和未知用量次数；预算耗尽会终止任务且不进行队列重试。离线抽取评测通过显式注入 `ModelProvider` 运行，指标和逐样本结果可保存为 JSON；普通测试使用 mock Provider，不会请求外部模型。
+
+### 3.8 CRM 入库适配层
 
 CRM 入库必须通过 Adapter 层，屏蔽不同 CRM 的字段差异：
 
@@ -358,13 +369,13 @@ class LeadAgentState(TypedDict, total=False):
     candidates: list[LeadCandidate]
     qualified_leads: list[QualifiedLead]
     review_items: list[ReviewItem]
-    approved_leads: list[LeadCandidate]
-    saved_records: list[CrmRecord]
+    review_item_ids: list[str]
     cursor: dict
     retry_count: dict[str, int]
     warnings: list[str]
     errors: list[AgentError]
     status: str
+    schema_version: int
 ```
 
 ### 4.2 节点和边
@@ -396,7 +407,7 @@ END
 - 节点输入输出明确，避免节点之间依赖隐式全局变量。
 - 节点内的外部调用必须有超时和重试上限。
 - 节点应尽量幂等，允许从 checkpoint 重放。
-- 副作用操作集中在 CRM 节点，不在 LLM 节点中写业务数据。
+- 外部副作用集中在有幂等保护的 Worker/Adapter，不在 LLM 或发现 Graph 节点中直接写 CRM。
 - 规则和模型判断分离，便于测试和替换模型。
 
 ### 4.3 任务状态与审核项状态
@@ -409,7 +420,7 @@ END
 | 商机 | `NEW`、`PENDING_REVIEW`、`APPROVED`、`REJECTED`、`SYNC_PENDING`、`SYNCED`、`SYNC_FAILED`、`MERGED` | CRM 候选业务记录的当前状态 |
 | 审核项 | `PENDING`、`APPROVED`、`REJECTED`、`NEED_MORE_DATA`、`MERGE_PENDING`、`CLOSED` | 单条待审核记录；每次决策带审核项版本，避免并发覆盖 |
 
-上表是建议枚举，实施前应根据现有 CRM 和任务平台统一命名，并补齐每种状态的合法前驱/后继、触发者和终态。任务 `COMPLETED` 与商机 `SYNCED` 不等价：是否允许任务在仍有待审核项时终结必须明确；如果任务表示“发现执行”，它可在候选待审核时进入 `WAITING_REVIEW` 并结束该次 Graph 执行。
+上表是建议枚举，实施前应根据现有 CRM 和任务平台统一命名，并补齐每种状态的合法前驱/后继、触发者和终态。Graph 执行完成不代表业务任务已完成：任务在候选持久化后进入 `WAITING_REVIEW`，待所有审核项进入终态且 CRM 同步命令成功或明确失败后，任务才进入 `COMPLETED` 或 `PARTIAL_COMPLETED`。无候选任务可直接完成；待审核项长期未处理时保持 `WAITING_REVIEW`，由超时策略告警或取消，不自动批准。
 
 取消采用协作式语义：`CANCEL_REQUESTED` 后 Worker 在安全边界停止后续搜索/模型调用，并禁止尚未发出的 CRM 命令；已开始的 CRM 请求无法保证撤销，必须记录其最终结果。CRM 写入命令应有唯一业务幂等键和可查询结果，避免取消与网络重试造成重复创建。
 
@@ -500,6 +511,8 @@ CREATED -> QUEUED -> RUNNING -> WAITING_REVIEW -> COMPLETED
 
 `POST /internal/lead-agent/tasks`
 
+该接口仅供 Spring Boot 等已认证服务调用。`tenant_id`、创建者和审核人身份必须来自可信的服务间身份上下文；若请求体保留 `tenant_id`，Agent 必须与调用者授权范围比对，不得直接信任。创建任务需支持 `Idempotency-Key`，防止调用超时后的重复创建。
+
 请求体：
 
 ```json
@@ -517,10 +530,11 @@ CREATED -> QUEUED -> RUNNING -> WAITING_REVIEW -> COMPLETED
 ```json
 {
   "task_id": "task-20261203-001",
-  "thread_id": "thread-001",
-  "status": "CREATED"
+  "status": "QUEUED"
 }
 ```
+
+`thread_id`/Graph run ID 属于内部执行标识，通常不返回给前端；查询和操作以 `task_id`、审核项 ID 为业务标识。
 
 ### 6.2 查询任务
 
@@ -558,7 +572,7 @@ POST /internal/lead-agent/tasks/{task_id}/resume
 POST /internal/lead-agent/tasks/{task_id}/retry
 ```
 
-恢复时必须使用原任务的 checkpoint 和版本；如果代码版本或状态结构不兼容，应创建迁移任务，不直接强行恢复。
+取消、恢复和重试接口均需鉴权、租户归属校验和状态前置条件。`resume` 只用于确有暂停的 Graph 执行；普通审核项决策不恢复整批任务。`retry` 需指定失败范围/节点或创建关联重试任务，不能静默重跑已成功的副作用。恢复时校验原任务 checkpoint 与状态 schema 版本；不兼容时执行迁移或创建关联新任务，不直接强行恢复。
 
 ## 7. 模型与提示词策略
 
@@ -619,14 +633,14 @@ POST /internal/lead-agent/tasks/{task_id}/retry
 
 ## 9. 安全、合规和权限
 
-1. 仅访问公开数据或已授权的数据源，遵守目标网站服务条款、robots 规则和 API 限制。
+1. 仅访问公开数据或已授权的数据源，遵守目标网站服务条款、robots 规则和 API 限制；为每个数据源登记授权依据、允许用途、限频、字段范围和责任人。
 2. 不绕过登录、验证码、付费墙或访问控制。
-3. 个人联系方式只在有合法来源和业务必要性时保存；默认脱敏展示。
+3. 个人联系方式只在有合法来源和业务必要性时保存；默认脱敏展示。首期明确不采集的个人字段、来源证明、访问角色和删除/纠正流程。
 4. 所有任务、商机和审核数据带租户标识，禁止跨租户检索。
 5. CRM 写入需要独立权限，例如 `lead:review` 和 `lead:crm-write`。
 6. 外部 API 密钥使用密钥管理系统或环境配置注入，不写入提示词、日志和数据库明文。
 7. 对 URL、网页文本和第三方返回内容做提示词注入防护，外部内容只能作为不可信数据，不能改变系统指令。
-8. 记录来源和操作审计，支持删除、纠正和数据保留期限管理。
+8. 记录来源和操作审计，支持删除、纠正和数据保留期限管理。对任务状态、checkpoint、证据摘要、日志和备份分别定义保留期及到期删除策略；删除商机时定义 CRM 侧是否同步删除或仅解除关联。
 
 ## 10. 可观测性
 
@@ -700,16 +714,17 @@ lead-agent/
 
 ### Phase 0：技术 PoC
 
-目标：验证 LangGraph 能保存状态并恢复人工审核后的任务。
+目标：验证 LangGraph 状态可持久化恢复，并验证审核项独立决策和 CRM 写入命令可幂等重放。
 
 范围：
 
 - 使用固定假数据，不接真实搜索。
-- 实现 `search -> extract -> match -> score -> review`。
+- 实现 `search -> extract -> match -> score -> persist_review_items -> human_review(interrupt)`。
+- 通过 API 提交逐条审核决策；所有审核项有决定后恢复 Graph，并验证 CRM 命令的幂等处理。
 - 使用一个模型和一个本地 checkpoint 存储。
 - 编写节点单测和一次完整流程测试。
 
-验收：任务可以暂停、恢复；模型输出不符合 Schema 时能被拒绝；同一任务恢复后不会重复执行已完成节点。
+验收：任务状态和审核项状态独立；checkpoint 恢复及队列重复投递不会重复业务写入；模型输出不符合 Schema 时能被拒绝；取消与在途 CRM 写入有明确、可审计结果。
 
 ### Phase 1：单数据源闭环
 
@@ -726,7 +741,7 @@ lead-agent/
 
 范围：
 
-- 接入 Redis/PostgreSQL checkpoint。
+- 接入已选定的 PostgreSQL checkpoint 与 Agent 业务表；Redis 仅在需要缓存/限流时引入。
 - 增加异步队列、重试、预算、取消和恢复。
 - 接入 Spring Boot 用户、租户、权限和 CRM API。
 - 增加审计、指标和告警。
@@ -759,7 +774,7 @@ lead-agent/
 
 - LangGraph 节点串联。
 - checkpoint 保存和恢复。
-- 人工审核 interrupt/resume。
+- 审核项逐条决策、版本冲突和幂等重放；需要暂停的单项 Graph interrupt/resume。
 - 搜索服务超时和限流处理。
 - CRM 创建、更新和重复提交。
 - Spring Boot 与 Agent 服务的租户和权限传递。
@@ -775,6 +790,8 @@ lead-agent/
 - CRM 写入成功率。
 - 单条有效商机成本。
 - 从任务开始到可审核结果的 P95 时延。
+
+业务指标应给出定义、分母、统计窗口和首期目标。开发前至少建立一批人工标注的 ICP/候选/证据样本，明确“有效商机”的判定标准和最低可接受的审核通过率、重复率、来源可追溯率及单条成本；样本不够时先作为基线采集，不把未校准的模型分数当成验收结论。
 
 ## 14. 关键决策与待确认事项
 
@@ -798,6 +815,14 @@ lead-agent/
 - 现有 Spring Boot 的租户、用户和权限接口。
 - 模型供应商、可接受成本和数据出境要求。
 - 商机和来源数据的保留期限。
+- 前端 API 入口、服务间认证方式，以及审核人/租户身份的可信传递方式。
+- 任务队列、Worker 部署方式、并发和限流上限；复用现有设施还是引入新组件。
+- Agent 业务库与 checkpoint 的实际数据库、备份恢复和状态 schema 迁移方案。
+- 审核是逐项独立决策还是批量决策；补充信息、合并、部分完成和取消的状态语义。
+- CRM Adapter 由 Python 调用 Spring 内部 API，还是由 Spring Boot 直接执行；CRM API 的幂等与结果查询能力。
+- 有效商机定义、首期人工评测集和业务验收指标目标。
+
+上述边界确认前，目录和类名只作为示意，不应视为已冻结的服务拆分或存储选型。
 
 ## 15. 第一版最小实现清单
 
@@ -810,8 +835,10 @@ lead-agent/
 [ ] extract_node
 [ ] match_node
 [ ] score_node
-[ ] interrupt_for_review
-[ ] 一个 CrmAdapter
+[ ] persist_review_items 节点
+[ ] human_review interrupt/resume 节点
+[ ] 逐项审核决策 API
+[ ] 幂等 CRM 写入命令与结果记录
 [ ] checkpoint 持久化
 [ ] 任务查询接口
 [ ] 审核提交接口
