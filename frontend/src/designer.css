@@ -1,0 +1,311 @@
+header {
+  gap: 34px;
+}
+nav {
+  gap: 18px;
+}
+.designTitle select,
+.config select,
+.config input,
+.config textarea {
+  border: 1px solid #d5dde7;
+  border-radius: 8px;
+  min-height: 38px;
+  background: white;
+  padding: 8px 10px;
+  color: #254058;
+  font: inherit;
+}
+.designTitle select {
+  max-width: 125px;
+  cursor: pointer;
+}
+.config label {
+  display: block;
+  font-size: 13px;
+  margin: 16px 0 12px;
+  color: #29435f;
+  font-weight: 600;
+}
+.config select,
+.config input,
+.config textarea {
+  margin-top: 7px;
+  display: block;
+  width: 100%;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.config textarea {
+  font-family: Consolas, "Microsoft YaHei", monospace;
+  resize: vertical;
+}
+.config :is(input, select, textarea):focus {
+  outline: 2px solid #96d7ca;
+}
+.config .inspectHead button {
+  margin-left: auto;
+}
+.config .mini {
+  overflow-wrap: anywhere;
+}
+.palette {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 59px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.palette button,
+.palette b {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.palette b {
+  margin-right: 4px;
+}
+.palette button {
+  border: 1px solid #dce6ee;
+  color: #3e5672;
+  background: #fafcfe;
+  border-radius: 7px;
+  padding: 6px 9px;
+  cursor: grab;
+}
+.palette button:hover {
+  border-color: #73beaf;
+  background: #e9faf5;
+  color: #087e72;
+}
+.palette button svg {
+  width: 15px;
+  height: 15px;
+}
+.palette button:last-child {
+  cursor: pointer;
+  margin-left: auto;
+  background: transparent;
+  border: none;
+}
+.palette button:nth-of-type(2) svg {
+  color: #8953c7;
+}
+.stage .react-flow__handle {
+  width: 12px;
+  height: 12px;
+  border: 2px solid white;
+  background: #299783;
+  box-shadow: 0 0 0 1px #a5cabe;
+}
+.stage .react-flow__handle.target {
+  background: #e2eeef;
+  border-color: #fff;
+  box-shadow: 0 0 0 1px #91aebd;
+}
+.stage .react-flow__handle:hover {
+  box-shadow: 0 0 0 6px #4ebc9e38;
+}
+.stage .nodeFoot b {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.stage .nodeFoot svg {
+  width: 12px;
+  height: 12px;
+}
+.stage .nodeFoot span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stage .fn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stage.skipped {
+  opacity: 0.59;
+}
+.designer .react-flow__edge {
+  cursor: pointer;
+}
+.designer .react-flow__edge:hover path.react-flow__edge-path {
+  stroke: #1482bd;
+  stroke-width: 3;
+}
+.designer .stage {
+  cursor: grab;
+}
+.designer .stage:active {
+  cursor: grabbing;
+}
+.designer footer button {
+  flex: none;
+}
+.agents {
+  max-width: 1120px;
+  margin: 36px auto;
+  padding: 0 22px;
+}
+.agentCard {
+  background: white;
+  max-width: 580px;
+  border-radius: 15px;
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  padding: 26px;
+  box-shadow: 0 4px 12px #143c5806;
+}
+.agentCard .icon {
+  height: 48px;
+  width: 48px;
+  background: #e0f5f1;
+  color: #087e72;
+}
+.agentCard h2 {
+  margin-top: 14px;
+  font-size: 20px;
+}
+.agentCard p {
+  font-size: 14px;
+  margin: 16px 0;
+}
+.agentFacts {
+  display: flex;
+  gap: 23px;
+  color: #48617f;
+  padding: 16px 0;
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+}
+.agentCard .actions {
+  margin-top: 22px;
+}
+.toast {
+  max-width: min(640px, 92%);
+  z-index: 90;
+}
+@media (max-width: 1140px) {
+  header {
+    gap: 20px;
+  }
+  nav {
+    gap: 9px;
+  }
+  nav button {
+    font-size: 13px;
+    padding: 4px;
+  }
+  .local {
+    display: none;
+  }
+  .palette {
+    gap: 5px;
+    padding: 8px;
+  }
+  .palette button {
+    font-size: 12px;
+  }
+  .designTitle .buttons {
+    gap: 6px;
+  }
+  .designTitle button {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 900px) {
+  header {
+    overflow: auto;
+    white-space: nowrap;
+  }
+  .brand {
+    flex: none;
+  }
+  nav {
+    gap: 10px;
+  }
+  nav button {
+    white-space: nowrap;
+  }
+  .designTitle .buttons {
+    flex-wrap: wrap;
+  }
+  .designTitle select {
+    font-size: 13px;
+    max-width: 110px;
+  }
+  .palette button:last-child {
+    margin-left: 0;
+  }
+  .designer .canvas {
+    height: 630px;
+  }
+  .designer footer {
+    font-size: 11px;
+  }
+  .designer .stage .nodeFoot {
+    font-size: 12px;
+  }
+}
+
+.palette .openPicker {
+  background: #08796f;
+  color: white;
+  cursor: pointer;
+  border-color: #08796f;
+}
+.palette .openPicker:hover {
+  color: white;
+  background: #05635c;
+}
+.nodePicker {
+  width: min(460px, 94vw);
+  border: 0;
+  border-radius: 16px;
+  padding: 0;
+  color: #102c46;
+  box-shadow: 0 22px 90px #102c4633;
+}
+.nodePicker::backdrop {
+  background: #0c243c66;
+}
+.nodePicker > div {
+  padding: 24px;
+}
+.nodePicker p {
+  font-size: 13px;
+  color: #526884;
+  margin: 8px 0 18px;
+}
+.nodePicker .pickRule {
+  text-align: left;
+  width: 100%;
+  padding: 14px;
+  gap: 14px;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  justify-content: flex-start;
+  white-space: normal;
+}
+.nodePicker .pickRule:hover {
+  background: #effaf8;
+  border-color: #58b9ad;
+}
+.pickRule svg {
+  color: #08796f;
+  flex: none;
+}
+.pickRule svg:last-child {
+  margin-left: auto;
+}
+.pickRule small {
+  display: block;
+  font-size: 12px;
+  color: #526884;
+  margin-top: 5px;
+  line-height: 1.5;
+}

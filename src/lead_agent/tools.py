@@ -7,12 +7,17 @@ from lead_agent.models import TargetProfile
 from lead_agent.providers import CandidateSource
 
 
+# LangChain 工具的参数 DTO，在实际查询前校验画像和条数上限。
 class CandidateSearchInput(BaseModel):
+    # 供数据源查询的目标企业画像。
     target_profile: TargetProfile
+    # 单次搜索条数，限制在 1 到 50 之间。
     max_results: int = Field(default=50, ge=1, le=50)
 
 
+# 工具工厂，将指定数据源、参数类型和工具说明包装为可调用的 StructuredTool。
 def create_candidate_search_tool(source: CandidateSource) -> StructuredTool:
+    # 闭包保留外层传入的数据源，将调用参数转换为画像对象后执行企业搜索。
     def search_candidates(
         target_profile: TargetProfile,
         max_results: int = 50,

@@ -7,6 +7,7 @@ from lead_agent.repository import AgentRepository
 from lead_agent.service import AgentService
 
 
+# 类似每个 JUnit 用例的初始化与清理。使用临时业务库，yield 后退出检查点连接上下文。
 @pytest.fixture
 def agent(tmp_path):
     repository = AgentRepository(tmp_path / "agent.sqlite")
@@ -14,6 +15,7 @@ def agent(tmp_path):
         yield AgentService(repository, saver)
 
 
+# 多个用例共享的画像模板，每次调用创建独立字典，防止用例间相互影响。
 @pytest.fixture
 def profile():
     return {

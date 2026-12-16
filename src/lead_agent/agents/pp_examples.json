@@ -1,0 +1,66 @@
+[
+  {
+    "opportunity": {
+      "name": "区域配送中心仓储系统升级",
+      "customer_name": "示例供应链公司",
+      "project_type": "long",
+      "stage_key": "recommend_solution",
+      "stage_version": 3
+    },
+    "primary_contact": {
+      "name": "林主管"
+    },
+    "evidence": [
+      {
+        "speaker": "林主管",
+        "quote": "我负责仓库运营，也愿意牵头推动这个项目。现在靠人工分单，经常错发，因为订单和库存不能实时同步。",
+        "source": "meeting",
+        "occurred_at": "2026-10-08T09:00:00+08:00",
+        "locator": "访谈纪要第 2 条",
+        "role": "supporter"
+      },
+      {
+        "speaker": "林主管",
+        "quote": "这封邮件确认上月返工成本是三万元。我们希望先把订单和库存打通，再做自动分单。",
+        "source": "manual",
+        "written": true,
+        "occurred_at": "2026-10-09T09:00:00+08:00",
+        "locator": "客户确认邮件",
+        "statement_kind": "confirmation",
+        "role": "supporter"
+      },
+      {
+        "speaker": "林主管",
+        "quote": "项目由运营总监许总拍板。我同意帮你引荐许总。没有他参加方案评审，采购流程就不能启动。",
+        "source": "wecom",
+        "occurred_at": "2026-10-10T09:00:00+08:00",
+        "locator": "企业微信会话 3",
+        "statement_kind": "commitment",
+        "role": "supporter"
+      }
+    ]
+  },
+  {
+    "opportunity": {
+      "name": "包装材料年度采购",
+      "customer_name": "示例食品公司",
+      "project_type": "short",
+      "stage_key": "business_negotiation",
+      "stage_version": 2
+    },
+    "primary_contact": {
+      "name": "采购负责人"
+    },
+    "evidence": [
+      {
+        "speaker": "采购负责人",
+        "quote": "我是本次采购签约审批人，已批准采购合同签署。请按双方书面确认的规格提交报价，付款条款仍需财务书面确认，未确认前不能盖章。",
+        "source": "wecom",
+        "occurred_at": "2026-11-12T14:00:00+08:00",
+        "statement_kind": "confirmation",
+        "locator": "采购群 11 月 12 日",
+        "role": "power_supporter"
+      }
+    ]
+  }
+]

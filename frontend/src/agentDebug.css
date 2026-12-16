@@ -1,0 +1,164 @@
+.ag .ag-block {
+  width: 214px;
+  border: 1px solid #b6ccdf;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px #13355609;
+  text-align: left;
+  padding: 13px 17px;
+  color: #40607a;
+  overflow-wrap: anywhere;
+}
+.ag-block strong,
+.ag-block code,
+.ag-block small {
+  display: block;
+}
+.ag-block strong {
+  font-size: 17px;
+}
+.ag-block code {
+  font-size: 13px;
+  margin: 4px 0;
+}
+.ag .ag-block.pause {
+  background: #fff5da;
+  border-color: #eead34;
+  color: #aa6108;
+}
+.ag .ag-block.done {
+  background: #edfbf8;
+  border-color: #5ab6a4;
+  color: #007567;
+}
+.ag .ag-block.failed {
+  background: #fff3f0;
+  border-color: #d3483d;
+}
+.ag .ag-block.picked {
+  outline: 2px solid #007d72;
+  outline-offset: 2px;
+}
+.ag .react-flow__node {
+  cursor: pointer;
+}
+.ag-field {
+  margin: 10px 0;
+}
+.ag-field > span,
+.ag-field > small {
+  display: block;
+  margin-bottom: 5px;
+  font-weight: 500;
+}
+.ag-field em {
+  color: #c24130;
+}
+.ag-field > .ag-item {
+  padding: 10px 14px;
+  background: #f4f8fc;
+  border: 1px solid #e0e7ef;
+  border-radius: 9px;
+  margin: 8px 0;
+}
+.ag-item > button {
+  float: right;
+}
+.ag-form > button {
+  margin: 4px 0 9px;
+}
+.ag-form textarea {
+  font:
+    13px/1.55 Consolas,
+    monospace;
+}
+.ag-form [role="alert"] {
+  color: #ae3636;
+}
+.ag-step {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid #e3ebf3;
+}
+.ag .pp-body[hidden],
+.ag .pp-body [hidden] {
+  display: none;
+}
+.ag .pp-map .react-flow__handle {
+  opacity: 1;
+}
+.ag .pp-verdict {
+  margin: 6px 0;
+}
+
+.ag .pp-body form {
+  box-shadow: none;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  width: 100%;
+}
+.ag .pp-body form > .pp-go {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  box-shadow: 0 0 0 5px white;
+}
+.ag .pp-body form > .pp-go:disabled {
+  position: static;
+}
+.ag .pp-body .ag-item > button {
+  margin-bottom: 6px;
+}
+.ag .ag-field > input {
+  scroll-margin-bottom: 65px;
+}
+
+.ag-ordered .ag-block {
+  height: 98px;
+  padding: 10px 14px;
+}
+.ag-ordered .ag-block code {
+  font-size: 12px;
+}
+.ag-ordered .react-flow__handle {
+  opacity: 0 !important;
+}
+.cos-ag .pp-right {
+  width: clamp(380px, 36vw, 600px);
+}
+.cos-gap,
+.cos-ag blockquote {
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #d7e4e9;
+  border-radius: 8px;
+  margin: 9px 0;
+}
+.cos-ag blockquote small {
+  display: block;
+}
+.cos-score,
+.cos-scale {
+  border-bottom: 1px solid #d6e5e9;
+}
+.cos-scale ol {
+  padding-left: 24px;
+  font-size: 13px;
+}
+.cos-ag .pp-body .ag-form select {
+  font-size: 14px;
+}
+.cos-ag .pp-body form > .pp-go {
+  position: static;
+}
+.cos-ag .pp-act h3:first-child {
+  font-size: 13px;
+  color: #578077;
+}
+@media (max-width: 1000px) {
+  .cos-ag .pp-right {
+    width: 100%;
+  }
+}

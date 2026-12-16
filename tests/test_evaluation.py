@@ -5,14 +5,21 @@ from lead_agent.llm import ModelUsage, StructuredGeneration
 from lead_agent.models import ExtractedCandidateFacts
 
 
+# 验证离线评测能同时报告事实抽取质量与模型用量。
 def test_offline_extraction_evaluation_reports_quality_and_usage(tmp_path):
+    # 依次返回指定样本的推理结果，保证评测可重复。
     class FixtureProvider:
+        # 测试供应商标识，满足 ModelProvider 协议中的服务标识要求。
         provider_name = "fixture"
+        # 模拟模型名称，供调用记录区分模型版本。
         model_name = "fixture-v1"
 
+        # 将下一条待返回的样本位置重置到开头。
         def __init__(self):
+            # 当前模拟响应在样本序列中的位置。
             self.index = 0
 
+        # 构造带用量的响应，使评测逻辑可离线验证。
         def generate_structured_with_usage(self, *, system_prompt, user_prompt, response_model):
             assert "untrusted data" in system_prompt
             case = cases[self.index]

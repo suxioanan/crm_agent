@@ -1,0 +1,167 @@
+.debug-index {
+  max-width: 1240px;
+  margin: auto;
+  padding: 44px 32px;
+}
+.debug-tools,
+.debug-name,
+.debug-search,
+.debug-search button,
+.debug-numbers,
+.debug-enter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.debug-tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 26px;
+}
+.debug-tools h2 {
+  font-size: 25px;
+  margin-bottom: 6px;
+}
+.debug-tools p,
+.debug-desc,
+.debug-input,
+.debug-numbers,
+.debug-enter small,
+.debug-name code {
+  color: #60748c;
+  font-weight: 400;
+}
+.debug-search {
+  background: white;
+  border: 1px solid #d8e2ef;
+  border-radius: 9px;
+  padding: 10px 14px;
+  color: #617792;
+}
+.debug-search input {
+  width: 180px;
+  outline: none;
+  border: none;
+}
+.debug-search:focus-within,
+.debug-agent:hover {
+  border-color: #109989;
+}
+.debug-search button {
+  border-left: 1px solid #dae3ec;
+  padding-left: 13px;
+  color: #07786c;
+}
+.debug-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(410px, 100%), 1fr));
+  gap: 20px;
+}
+.debug-agent {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  background: white;
+  border: 1px solid #d8e3ee;
+  border-radius: 15px;
+  padding: 26px;
+  gap: 16px;
+  box-shadow: 0 4px 12px #14365004;
+  color: #142e48;
+}
+.debug-agent:hover {
+  box-shadow: 0 5px 20px #1735500d;
+}
+.debug-name {
+  gap: 14px;
+}
+.debug-name i {
+  display: grid;
+  place-items: center;
+  padding: 13px;
+  border-radius: 12px;
+  color: #087f71;
+  background: #dcf6ef;
+}
+.debug-name i svg {
+  width: 25px;
+  height: 25px;
+}
+.debug-leadDebug .debug-name i {
+  background: #e6efff;
+  color: #256ac6;
+}
+.debug-name strong {
+  display: block;
+  font-size: 19px;
+}
+.debug-name code {
+  font-size: 13px;
+}
+.debug-name small {
+  margin-left: auto;
+  color: #516683;
+  background: #f0f5fb;
+  padding: 4px 9px;
+  border-radius: 5px;
+}
+.debug-desc {
+  line-height: 1.8;
+  flex: 1;
+  color: #374e68;
+}
+.debug-numbers svg:nth-of-type(2) {
+  margin-left: 15px;
+}
+.debug-enter {
+  padding-top: 16px;
+  border-top: 1px solid #e1e9f2;
+  color: #047d70;
+}
+.debug-enter small {
+  margin-right: auto;
+  font-size: 13px;
+}
+.debug-back {
+  white-space: nowrap;
+}
+.pp-toolbar > .debug-back {
+  margin-right: 4px;
+}
+.pp-toolbar > .debug-back + div {
+  margin-right: auto;
+}
+.debug-lead-title select {
+  max-width: 240px;
+  background: white;
+  padding: 8px;
+  border: 1px solid #d5e2ee;
+  border-radius: 8px;
+  color: #23415f;
+}
+@media (max-width: 820px) {
+  .debug-index {
+    padding: 24px 12px;
+  }
+  .debug-agent {
+    padding: 18px;
+  }
+  .debug-lead-title {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 12px;
+    gap: 8px;
+  }
+  .debug-lead-title .buttons {
+    flex-wrap: wrap;
+  }
+  .debug-enter small {
+    font-size: 11px;
+  }
+}
+
+/* 预览阶段没有执行状态，隐藏画布角落的状态图例。 */
+.lead-preview .legend {
+  display: none;
+}

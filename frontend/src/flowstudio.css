@@ -1,0 +1,311 @@
+.sfHome,
+.sfEditor {
+  max-width: 1740px;
+  margin: 0 auto;
+  padding: 24px;
+}
+.sfHome p,
+.sfRail p,
+.sfConfig p,
+.sfHome small,
+.sfBar small {
+  color: #64758a;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.sfHome h2 {
+  margin-bottom: 6px;
+}
+.sfGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(285px, 1fr));
+  gap: 16px;
+  margin-top: 25px;
+}
+.sfGrid button,
+.sfList,
+.sfEditor {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+.sfGrid button {
+  align-items: flex-start;
+  flex-direction: column;
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.sfGrid svg {
+  width: 38px;
+  height: 38px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #dcf5ef;
+  color: #087e72;
+}
+.sfGrid strong {
+  font-size: 17px;
+  margin-top: 8px;
+}
+.sfGrid button:hover,
+.sfRail button:hover {
+  border-color: #10a190;
+  background: #f1fbf9;
+}
+.sfGrid span,
+.sfList span,
+.sfBar span {
+  font-size: 13px;
+  color: #52708a;
+}
+.sfList {
+  margin-top: 20px;
+  padding: 14px;
+}
+.sfList button {
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr 1fr 24px;
+  text-align: left;
+  width: 100%;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sfList b,
+.sfBar b {
+  color: #087e72;
+}
+.sfEditor {
+  margin: 16px auto;
+  padding: 0;
+  height: calc(100vh - 92px);
+  min-height: 570px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: calc(100% - 32px);
+}
+.sfBar {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sfBar input {
+  flex: 1;
+  min-width: 150px;
+  font-size: 17px;
+  font-weight: 650;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 7px;
+}
+.sfBar input:hover {
+  border-color: #b8ccd9;
+}
+.sfBar select,
+.sfConfig :is(input, textarea, select),
+.sfLaunch textarea {
+  font: inherit;
+  border: 1px solid #cedce8;
+  border-radius: 7px;
+  background: white;
+  color: #1c405b;
+  padding: 8px;
+}
+.sfBody {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: 195px minmax(320px, 1fr) clamp(295px, 25vw, 410px);
+}
+.sfRail,
+.sfSide {
+  overflow: auto;
+  padding: 18px;
+}
+.sfRail {
+  border-right: 1px solid var(--line);
+}
+.sfRail h3,
+.sfConfig h3 {
+  font-size: 16px;
+  margin: 0;
+}
+.sfRail button {
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 11px 8px;
+  border-radius: 9px;
+  justify-content: flex-start;
+  font-size: 13px;
+  margin-top: 11px;
+}
+.sfRail button small,
+.sfRail button svg:last-child {
+  margin-left: auto;
+  color: #8ca4b4;
+}
+.sfRail p,
+.sfConfig p {
+  margin: 16px 0;
+}
+.sfBoard {
+  background: #f7fafc;
+  position: relative;
+  min-height: 0;
+}
+.sfDelete {
+  position: absolute;
+  top: 12px;
+  left: 40%;
+  color: #c24444;
+}
+.sfSide {
+  border-left: 1px solid var(--line);
+}
+.sfConfig code,
+.sfNode small {
+  font:
+    12px Consolas,
+    monospace;
+  color: #56718c;
+}
+.sfConfig .row {
+  margin-bottom: 5px;
+}
+.sfConfig label,
+.sfLaunch label {
+  font-size: 13px;
+  font-weight: 600;
+  display: block;
+  margin: 17px 0 6px;
+}
+.sfConfig :is(input, textarea, select),
+.sfLaunch textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  font-weight: 400;
+  resize: vertical;
+}
+.sfConfig .sfRefs {
+  font-size: 12px;
+  background: #f3f8fb;
+  color: #187768;
+  border: none;
+  margin-top: 0;
+}
+.sfConfig .sfRefs:disabled {
+  color: #8093a5;
+}
+.sfOutputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sfOutputs code {
+  background: #edf5fa;
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+.sfConfig h4 {
+  margin: 18px 0 7px;
+}
+.sfConfig .code {
+  max-height: 280px;
+  overflow: auto;
+}
+.sfNode {
+  width: 204px;
+  height: 82px;
+  padding: 14px;
+  background: white;
+  border: 1px solid #bfd1de;
+  border-radius: 12px;
+  box-shadow: 0 3px 9px #1538540a;
+}
+.sfNode > div:first-of-type:not(.react-flow__handle),
+.sfNode > div:has(strong) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 8px;
+}
+.sfNode strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sfNode.chosen {
+  outline: 2px solid #078471;
+}
+.sfNode.done {
+  background: #f2fffb;
+  border-color: #0da58e;
+}
+.sfNode.bad {
+  border-color: #cd5555;
+}
+.sfNode.waiting {
+  background: #fff3d9;
+  border-color: #d59a21;
+}
+.sfNode .react-flow__handle {
+  width: 12px;
+  height: 12px;
+  border: 2px solid white;
+  background: #7492af;
+}
+.sfNode svg,
+.sfRail button svg {
+  color: #087e72;
+}
+.sfEditor :is(.AI, .AGENT) svg:first-child {
+  color: #7745b5;
+}
+.sfEditor :is(.TOOL, .HTTP) svg:first-child {
+  color: #2c69c4;
+}
+.sfEditor :is(.CONDITION, .APPROVAL) svg:first-child {
+  color: #bb7614;
+}
+.sfEditor footer {
+  min-height: 43px;
+  padding: 10px 18px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1050px) {
+  .sfBody {
+    grid-template-columns: 163px minmax(250px, 1fr) 264px;
+  }
+  .sfRail,
+  .sfSide {
+    padding: 10px;
+  }
+  .sfHome > .row {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  header {
+    overflow: auto;
+    white-space: nowrap;
+  }
+}
+
+.sfNode.AGENT small {
+  font-family: inherit;
+  color: #6847a7;
+}
+.sfNode small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sfHome > .row,
+.sfHome .buttons {
+  flex-wrap: wrap;
+  gap: 10px;
+}

@@ -1,0 +1,127 @@
+.resPage {
+  max-width: 1360px;
+  margin: 26px auto;
+  padding: 0 24px;
+}
+.resPage p {
+  font-size: 13px;
+  color: #57718a;
+  margin: 8px 0 14px;
+}
+.resTabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0 18px;
+}
+.resGrid {
+  display: grid;
+  grid-template-columns: minmax(220px, 26%) 1fr;
+  gap: 16px;
+}
+.resPage section {
+  background: white;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: auto;
+}
+.resPage h3 {
+  margin: 0;
+}
+.resPage label,
+.sfLaunch label {
+  display: block;
+  margin-top: 16px;
+  font-weight: 600;
+}
+.resPage :is(input, textarea, select),
+.sfLaunch select {
+  font: inherit;
+  font-weight: 400;
+  display: block;
+  width: 100%;
+  border: 1px solid #cfdde9;
+  padding: 10px;
+  margin-top: 6px;
+  border-radius: 8px;
+  resize: vertical;
+  background: white;
+}
+.resEntry {
+  width: 100%;
+  padding: 14px 9px;
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  color: #53708a;
+}
+.resEntry strong {
+  overflow-wrap: anywhere;
+}
+.resEntry.active {
+  background: #eff9f6;
+  color: #08796f;
+}
+.resPage table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.resPage :is(th, td) {
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.resPage th {
+  background: #edf5fa;
+}
+.resPage pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.resLine {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1.5fr 1fr 2fr 1fr 1fr 1fr;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.resPage details {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.resPage summary {
+  cursor: pointer;
+}
+.sfRail h4 {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #71859a;
+  margin: 20px 0 2px;
+}
+.sfRail button {
+  padding: 8px;
+  margin-top: 6px;
+}
+.sfRail .YUNKE svg,
+.sfRail .PPVVCC svg,
+.sfRail .PLAN svg {
+  color: #4b62bf;
+}
+.sfLaunch {
+  max-height: 84vh;
+  overflow: auto;
+}
+.sfLaunch input[type="checkbox"] {
+  width: auto;
+}
+@media (max-width: 850px) {
+  .resGrid {
+    grid-template-columns: 1fr;
+  }
+  .resPage .row {
+    flex-wrap: wrap;
+  }
+}

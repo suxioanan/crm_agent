@@ -10,18 +10,24 @@ from lead_agent.llm import ModelProvider
 from lead_agent.models import ExtractedCandidateFacts
 
 
+# 单条离线评测样本，把输入资料与人工预期配对。
 @dataclass(frozen=True)
 class ExtractionCase:
+    # 样本编号，用于从报告定位失败案例。
     case_id: str
+    # 作为模型输入的原始企业资料。
     source_record: dict[str, Any]
+    # 计算抽取质量时使用的参考答案。
     expected: dict[str, Any]
 
 
+# 从 UTF-8 JSON 文件读取样本数组，按字段名构造评测对象。
 def load_extraction_cases(path: str | Path) -> list[ExtractionCase]:
     rows = json.loads(Path(path).read_text(encoding="utf-8"))
     return [ExtractionCase(**row) for row in rows]
 
 
+# 逐条调用传入的模型，汇总名称命中、业务信号精确率与召回率、置信度误差及调用成本。
 def evaluate_extraction(
     cases: list[ExtractionCase], provider: ModelProvider
 ) -> dict[str, Any]:
@@ -116,6 +122,7 @@ def evaluate_extraction(
     }
 
 
+# 将评测结果写入指定文件，便于对比不同模型的表现。
 def write_evaluation_report(report: dict[str, Any], path: str | Path) -> None:
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,389 @@
+﻿CRM Agent 运行手册  |  Windows PowerShell  |  统一执行架构
+项目目录  D:\workspace\crm_agent
+
+一、日常启动只需两个终端
+══════════════════════════════════════════════════════════════════════
+    终端 A  FastAPI + React 工作台     接口和页面共用 http://127.0.0.1:8000/
+    终端 B  Worker                     领取任务、执行工作流、恢复审核、同步 CRM
+
+    COS / Swagger ─┐
+                   ├─ 同一个 FastAPI → 同一个任务队列 → Worker → LangGraph
+    React 工作台 ──┘          ↑                              ↓
+                             └── 查询、实时事件和回放 ← 共享数据库
+
+第一次安装见附录 A。升级旧项目请先停止旧服务、备份业务库和检查点，再看附录 C。
+若使用 MySQL 或 PostgreSQL，先启动数据库并确认库名、账号和密码。切勿在测试时误连生产库。
+项目根目录的 .env.local 要由两个进程同时读取。默认工作台可见租户为 demo-tenant。
+
+【终端 A】启动统一接口和工作台
+    Set-Location 'D:\workspace\crm_agent'
+    .\start-workbench.ps1
+
+【终端 B】启动 Worker
+    Set-Location 'D:\workspace\crm_agent'
+    .\.venv\Scripts\lead-agent.exe worker
+
+【浏览器】打开
+    http://127.0.0.1:8000/          工作台，查看业务运行或新建调试任务
+    http://127.0.0.1:8000/docs      Swagger，提交业务任务、查询、审核
+    http://127.0.0.1:8000/health    API 存活检查，正常时返回 {"status":"ok"}
+
+【默认首页 · LangGraph 调试】
+    首次更新请停止旧 API、所有旧 Worker，确保业务库已升级到 0006。新版无需新增表。
+    如果页面仍显示旧导航，在终端 A 执行 .\start-workbench.ps1 -Build，浏览器 Ctrl+F5。
+    新增 Agent 只需在 src\lead_agent\agents 下编写带 @register_agent 的 Python 类。
+    示例见 quote_review.py，完整步骤见 docs\Agent自动注册与通用调试.md。
+    更新后重启 API 和所有 Worker，再刷新列表。只新增 Python 插件无需重新构建前端。
+    首次从旧版升级按附录 A 更新 Python 依赖（通用中断表单需要 jsonschema 和 referencing）。
+    选择“报价复核 Agent”可以验证动态明细、金额分支和人工复核。
+    首页是 Agent 调试列表，可搜索名称或编码，查看已发布版本、节点数、调试次数和最近调试时间。
+    选择“PPVVCC Agent” V2 → 填写商机、阶段、主攻联系人和已选活动，或选用仓储、采购案例 → 开始调试。
+    API 和 Worker 需使用相同模型配置并启用 LEAD_AGENT_LLM_EXTRACTION_ENABLED=true。沟通原文会发送给所配置的模型。
+    P0 升级后为 18 节点。原图未完成的 V2 调试需要用原输入新建。可选填历史活动，与本轮合计最多 50 条。
+    先检查覆盖、身份与冲突。未核实主攻联系人时只能保存或停止。无业务阻碍时确认后直接结束。
+    查看评分理由与引用 → 确认当前快照 → 选择主 GAP → 修订计划并确认下发 → 提交执行反馈和成果证据。
+    任务验收及 GAP 关闭需分别复检、分别人工确认。缺证时按页面原因补充，未消除的差距可保留开放。
+    仅写本地调试记录。新版记录在调试页右上角，已有 V1 记录从列表的旧版入口查看或继续。详情见 docs/PPVVCC本地调试.md。
+    选择“企业线索发现”可查看已发布执行图和线索调试记录，点击“新建调试”填写画像后运行。
+    详情页点“调试列表”或顶部“LangGraph 调试”可返回，已提交任务继续由 Worker 处理。
+    通用工作流暂停扩展，旧配置和历史仍可从“旧版工作流”访问。
+
+【停止】先暂停提交新任务，终端 A 按 Ctrl+C。等待在途作业结束，再在终端 B 按 Ctrl+C。
+    关闭网页不会停止服务。找不到原终端时见附录 B。
+    重启顺序为数据库 → 终端 A → 终端 B。修改 .env.local 后两端都要重启。
+
+【与旧版的区别】
+    旧的 20350 独立工作台已并入 8000。启动脚本只启动终端 A，不会替你启动 Worker。
+    不要同时执行 start-workbench.ps1 和 serve。两者启动同一套 FastAPI。
+    旧版 build\workbench 下的 SQLite 调试记录原样保留，不自动迁入统一库。
+    默认打开“线索编排”，没有运行记录也可编辑。仅点击“开始运行”才会提交测试任务。
+
+二、五个模块怎么用
+══════════════════════════════════════════════════════════════════════
+01  FastAPI  |  统一业务接口与静态页面服务                     8000
+──────────────────────────────────────────────────────────────────────
+作用    接收任务、查询记录、保存审核决定、推送节点事件，并托管 React 页面。
+启动    推荐使用终端 A 的脚本。若前端已构建，也可从项目根目录直接执行
+    .\.venv\Scripts\lead-agent.exe serve
+地址
+    http://127.0.0.1:8000/docs       交互式 API 文档
+    http://127.0.0.1:8000/redoc      只读接口文档
+    http://127.0.0.1:8000/health     检查 API 是否响应
+停止    在运行脚本或 serve 的终端按 Ctrl+C。工作台也会同时关闭，Worker 仍在运行。
+可选    临时指定端口，下面两种命令任选其一。新端口下页面和接口一起切换。
+    .\start-workbench.ps1 -Port 8001
+    .\.venv\Scripts\lead-agent.exe serve --host 127.0.0.1 --port 8001
+    直接使用 serve 时可以从 .env.local 读取 LEAD_AGENT_HOST 和 LEAD_AGENT_PORT。
+    启动脚本固定监听 127.0.0.1，默认端口 8000。当前尚未接入企业身份认证，请勿暴露到公网。
+
+02  Worker  |  业务与调试任务的统一执行器                     无端口
+──────────────────────────────────────────────────────────────────────
+作用    轮询 task_queue，执行 LangGraph、保存检查点与节点事件，处理恢复任务和 CRM 命令。
+启动    保留终端 A，另开终端 B 从项目根目录执行
+    .\.venv\Scripts\lead-agent.exe worker
+正常表现
+    出现“已就绪”后，首次空闲时显示“轮询正常，正在等待新任务”。终端保持占用是正常现象。
+    默认每 2 秒查询一次，持续空闲时约每分钟提示一次。领取任务后可看到 worker.task.started。
+    保持终端 B 运行，在 http://127.0.0.1:8000/ 点击“测试运行”即可观察任务执行过程。
+地址    无独立网页或 HTTP 端口。在 8000 工作台查看状态，在终端 B 查看执行结果。
+停止    等待本轮任务和写入结束，在终端 B 按 Ctrl+C。停止 Worker 不会删除排队任务。
+排查    若任务停在 QUEUED，先看 Worker 是否运行，再确认 API 和 Worker 使用相同的库及检查点。
+    仅 /health 返回 ok 无法证明 Worker 正在消费。审核提交后也需要 Worker 继续处理。
+可选
+    .\.venv\Scripts\lead-agent.exe worker --poll-seconds 3
+    .\.venv\Scripts\lead-agent.exe worker --once
+    前者空闲时每 3 秒轮询。后者处理一轮后退出，一轮可能包含多条任务或 CRM 命令。
+
+03  React 工作台  |  调试、监控与回放                         共用 8000
+──────────────────────────────────────────────────────────────────────
+作用    读取 01 接口，查看 02 实际执行的节点输入、输出、耗时、Prompt、模型用量和运行历史。
+启动    终端 A 已启动且有前端构建文件时，直接打开页面。新建任务和审核恢复需要终端 B。
+地址
+    http://127.0.0.1:8000/            工作台首页
+    http://127.0.0.1:8000/api/graph   内置节点源码和可见租户
+    http://127.0.0.1:8000/api/workflow  当前租户的流程草稿、发布历史及规则节点
+    http://127.0.0.1:8000/api/runs    该租户的业务及调试任务列表
+停止    只退出页面时关闭浏览器标签页。停止托管服务时在终端 A 按 Ctrl+C，会同时停止 API。
+更新    前端源码有变更时停止终端 A，回到项目根目录执行
+    .\start-workbench.ps1 -Build
+    脚本会安装前端依赖并重新构建。若首页返回 404 但 /docs 正常，请检查 frontend\dist。
+
+权限与数据范围
+    .env.local 中设置 LEAD_AGENT_WORKBENCH_TENANT=demo-tenant，默认为 demo-tenant。
+    工作台只允许本机查看该租户。切换租户后重启 API 和 Worker，刷新运行历史。
+    “业务任务”来自业务 API，工作台只读。请在 COS 或 /docs 中审批。
+    “调试任务”来自工作台或 demo 命令，使用独立的调试数据范围、内置样本和模拟 CRM。
+    两类任务共用数据库、队列和检查点服务。调试审核不会调用业务 CRM 适配器。
+    UI 按任务 ID、Trace ID 或行业筛选。工作台租户范围是本机配置，不能替代企业权限系统。
+
+04  LangGraph Studio  |  官方图形调试工具                          20349
+══════════════════════════════════════════════════════════════════════
+作用
+    在官方网页中调试本机 LangGraph 工作流，查看线程、节点状态和中断点。
+    官方网页需要外网，可能要求登录及允许访问本地网络。完全本地使用请选 03。
+
+启动
+    Set-Location 'D:\workspace\crm_agent'
+    .\start-studio.ps1
+
+地址
+    官方操作页面（浏览器打开这一行）
+    https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:20349
+
+    http://127.0.0.1:20349/ok          检查本地调试服务
+    http://127.0.0.1:20349/docs        本地调试接口文档
+
+停止
+    在启动 Studio 的独立终端按 Ctrl+C，确认 /ok 不再响应。不影响终端 A 和 B。
+
+可选
+    .\start-studio.ps1 -Port 20348
+    改端口后也要将网页链接中的 baseUrl 改为 http://127.0.0.1:20348
+    如需启动服务但不自动打开浏览器，使用以下命令
+    .\.venv\Scripts\langgraph.exe dev --host 127.0.0.1 --port 20349 --no-browser
+
+    使用 build\studio\samples.sqlite 和独立调试线程。输入与恢复示例见附录 D。
+
+══════════════════════════════════════════════════════════════════════
+05  Vite  |  前端热更新开发服务                                    5173
+══════════════════════════════════════════════════════════════════════
+作用
+    修改 frontend\src 下的 React 代码时实时预览。Vite 将 /api 请求转发到 01 统一 FastAPI。
+    只想使用已经构建好的页面，直接打开 8000 即可。
+
+启动  保持终端 A 和 B 运行，再新开一个终端
+    Set-Location 'D:\workspace\crm_agent\frontend'
+    npm.cmd run dev
+
+    如果尚未安装前端依赖，先在 frontend 目录执行 npm.cmd ci，再运行上面的启动命令。
+
+地址
+    http://127.0.0.1:5173/             开发预览页，以启动终端显示的 Local 地址为准
+    http://127.0.0.1:8000/            已构建的工作台页面，供对照
+
+停止
+    在运行 npm 的终端按 Ctrl+C。终端 A 和 B 仍会运行，按需分别停止。
+
+可选
+    如工作台改了端口，同步调整 frontend\vite.config.js 中的 /api 代理目标并重启 Vite。
+    要将修改发布到 8000 的本地页面，停止 05 和终端 A，返回项目根目录再执行
+    .\start-workbench.ps1 -Build
+
+──────────────────────────────────────────────────────────────────────
+附录速查  A 首次安装  |  B 后台停止与排障  |  C 数据库  |  D 图形调试  |  E 接口与工具
+以下项目命令均从 D:\workspace\crm_agent 执行。
+
+附录 A  首次安装
+已有可用 .venv 时可跳过安装。项目使用 Python 3.12，首次构建前端需要 Node.js 22.12+ 和 npm。
+
+    Set-Location 'D:\workspace\crm_agent'
+    python --version
+    node --version
+    npm.cmd --version
+    python -m venv .venv
+
+按需选择一条安装命令
+    业务 API、Worker 和本地工作台
+    .\.venv\Scripts\python.exe -m pip install -r requirements.lock -e ".[dev]"
+    同时安装官方 Studio
+    .\.venv\Scripts\python.exe -m pip install -r requirements-studio.lock -e ".[dev,studio]"
+
+附录 B  端口占用、后台停止与排障
+查看端口及进程号
+    Get-NetTCPConnection -State Listen -LocalPort 8000,20349,5173 -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess
+
+检查服务是否响应
+    Invoke-RestMethod 'http://127.0.0.1:8000/health'
+    (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8000/').StatusCode
+    Invoke-RestMethod 'http://127.0.0.1:20349/ok'
+
+原终端已关闭时，以下示例检查工作台。将 8000 改成要检查的实际端口。
+    $portToCheck = 8000
+    $ownerIds = Get-NetTCPConnection -State Listen -LocalPort $portToCheck -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
+    Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -in $ownerIds } | Format-List ProcessId,Name,CommandLine
+
+Worker 没有监听端口，可按启动命令查看
+    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*crm_agent\.venv\Scripts\lead-agent.exe*worker*' -and $_.Name -in 'python.exe','lead-agent.exe' } | Format-List ProcessId,ParentProcessId,CommandLine
+
+只有原终端不可用时才直接终止进程。先确认命令行包含本项目路径和对应子命令。
+    统一 API 和工作台为 serve（兼容命令 workbench），Worker 为 worker，Studio 为 langgraph.exe dev，Vite 为 frontend 目录下的 vite 进程。
+    输入已核对的单个进程号，确认提示后停止。直接终止可能中断正在执行的任务。
+    $processToStop = [int](Read-Host '输入已确认的项目进程号')
+    Stop-Process -Id $processToStop -Confirm
+
+停止后重新检查端口。不要批量结束所有 python.exe 或 node.exe。
+启动报端口占用时，若端口属于其他项目，使用 -Port 或 --port 换一个空闲端口。
+PowerShell 禁止运行脚本时，可使用相应的 exe 命令，无需修改系统执行策略。
+
+附录 C  数据库初始化、检查及切换
+本机配置文件    D:\workspace\crm_agent\.env.local
+参考模板        D:\workspace\crm_agent\.env.example
+优先级          进程环境变量 > .env.local > .env
+
+    DB_TYPE=sqlite       默认使用文件，不需要数据库服务、账号或密码
+    DB_TYPE=mysql        默认端口 3306
+    DB_TYPE=pgsql        默认端口 5432
+
+    服务端配置填写 DB_HOST、DB_PORT、DB_NAME、DB_USERNAME、DB_PASSWORD。
+    默认 SQLite 业务库为 build\data\lead-agent.sqlite，检查点为 build\data\checkpoints.sqlite。
+    DB_AUTO_INIT=true    API、Worker 或 demo 启动时自动建表及应用迁移。
+    DB_AUTO_INIT=false   常规启动仅校验版本和表结构，需提前手动初始化。
+    切库前先停 API 和 Worker，备份旧库。切换配置不会自动迁移历史数据。
+
+从 0001 至 0005 升级到 0006
+    停止旧进程并备份业务库和检查点。旧环境先按附录 A 更新依赖。
+    0002 新增 agent_definition、agent_run、agent_node_run、agent_model_call、
+    agent_run_event、agent_prompt_version。已有业务任务登记为 legacy，无历史节点快照。
+    0006 新增 studio_step（节点轨迹）、studio_evaluation（评测摘要）和队列索引。升级保留历史轨迹并回填评测摘要，请预留扫描时间。
+    0005 新增 studio_asset（版本资源）、studio_usage（模型调用台账）。
+    0004 新增 studio_job，保存通用工作流任务、各节点输入输出、审批和运行快照。
+    0003 新增 workflow_version（租户草稿及发布历史）和 workflow_snapshot（任务绑定的流程）。
+    未绑定快照的旧任务按内置 V1 执行。DB_AUTO_INIT=true 时启动自动升级，先启动 A，再启动 B。
+    只对业务库执行升级，旧工作台 SQLite 文件不参与迁移。
+    若 DB_AUTO_INIT=false，务必先手动升级，并确保两个服务读到同一份配置。
+
+手动初始化或升级业务表与检查点（会写入配置指向的数据库）
+    .\.venv\Scripts\lead-agent.exe db-upgrade
+
+查看代码中的业务迁移版本
+    .\.venv\Scripts\alembic.exe heads
+    .\.venv\Scripts\alembic.exe history
+
+空库也可以手工导入 sql\mysql、sql\postgresql 或 sql\sqlite 下的脚本。
+先执行 01_init.sql，再执行 02_checkpoint.sql。不要对已有数据的库重复导入。
+SQLite 的两个脚本分别导入业务文件和检查点文件，服务端脚本导入同一个数据库。
+
+附录 D  图形化调试示例
+
+03 本地工作台
+通用工作流管理（P0 至 P2）
+    入口为顶部“旧版工作流”。与原“线索编排”共用终端 A 和 B，无需额外启动服务。
+    旧进程必须重启。升级步骤见附录 C，前端未更新时使用 .\start-workbench.ps1 -Build。
+    新建空白工作流会保存初始草稿。点击顶部名称重命名，添加节点后拖动圆点连线，或在右侧选择下一步。
+    可以从“使用线索模板”开始。输入 industry 为制造业、物流，试运行后在人工审批中通过或拒绝。
+    节点库中的 Agent 为通用类型。新节点默认不选择 Agent，在右侧选择已注册的 Agent 后配置参数。
+    当前支持企业线索发现，使用样本企业与入队时的已发布筛选规则，不生成业务审核项或写入 CRM。
+    上游变量通过下拉框插入，例如 ${start.industry}。变量占满整个输入时保留原类型，拼接到文本时转为字符串。
+    “试运行”使用当前画布。“发布”生成只读版本。“运行 Vn”使用已发布版本。回退时载入旧版本再发布。
+    在“旧版工作流 → 运行记录”查看通用工作流与处理审批。原“运行监控”和“运行历史”仍对应线索业务任务。
+    主图不允许回边。重复处理使用“循环”节点，并发执行使用“并行分支”节点。
+    大模型和 HTTP 节点默认使用模拟结果。勾选真实调用后，模型使用服务端配置，HTTP 仅支持 GET 和参数 q。
+    可在 .env.local 添加 STUDIO_HTTP_ENDPOINTS='{"orders":"https://example.invalid/orders"}'
+    替换为可信的实际地址后重启两端，节点中填写别名 orders。请勿在输入或 Prompt 中填写密码或密钥。
+    工作流运行会保存入参、渲染后的配置、节点返回值和审批意见。限本机受信任环境使用。
+
+P1 编排与云客样例
+    1. 在“旧版工作流”点“文本标准化”并发布。它接收 message，将文本转换为大写。
+    2. 新建空白工作流，添加循环，开始连循环，循环连结束。子流程选择已发布的文本标准化 V1。
+       数组输入引用 ${start.message}，并发数选 2。清空结束节点原有返回值，选择循环的 results。
+       点击试运行，message 填 ["crm","agent"]，返回 ["CRM","AGENT"]。循环最多 50 项，可选 1、2、4 路。
+    3. “并行分支”同时调用 A 与 B 两个子流程，公共输入按子图开始变量解释，输出 left、right 和 steps。
+       子流程引用固定版本，最多嵌套三层，禁止递归、嵌套并发及子流程人工审批。将审批放在主流程。
+    4. “知识库检索”对知识正文按空行分段，按中文双字与英文词做本地关键词检索，返回 hits、context、count。
+       大模型和 HTTP 支持外部调用失败后重试 0 至 3 次，或返回含全部输出字段的兜底 JSON。重试可能产生费用。
+    5. “云客商机”预置三条模拟记录，试运行后依次查看云客证据、商机事实、PPVVCC、GAP、行动计划与人工审批。
+       示例两条文字可用，一条语音缺转写。结果为规则建议，未调用真实云客、COS 或 ATL，不会自动下发。
+       实际输入结构、范围校验、跨日合并与归属规则见 docs\工作流扩展.md。
+
+P2 资源与评测
+    1. 顶部“资源与评测”可创建模型配置、Prompt、知识库和评测集。修改保存为新版本，工作流需显式切换。
+    2. 模型默认读取服务端配置。若需更多 OpenAI 兼容连接，在 .env.local 中配置别名，例如
+       STUDIO_MODEL_CONNECTIONS='{"private":{"url":"https://example.invalid/v1","model":"your-model","key":"PRIVATE_MODEL_KEY"}}'
+       PRIVATE_MODEL_KEY 为单独的密钥变量。配置后重启 API 和 Worker。只登记受信任地址。
+       测试连接会真实调用模型。默认价格 unknown，填入人民币每百万输入及输出 Token 的价格后才会估算费用。
+    3. 提示词模板的 {{input}} 接收大模型节点的用户输入。离线模式仅使用模拟回答，不能衡量模型质量。
+    4. 在“评测集”输入名称并保存默认示例。打开已发布的“文本标准化”，点“运行 V1”再选择评测集。
+       “资源与评测 → 评测报告”查看批次，预期两条通过。每批 1 至 30 条，当前只支持无人工审批的已发布流程。
+    5. “Token 与成本”按模型汇总真实用量和已知估算成本。价格或用量缺失的记录不按零成本处理。
+
+先看流程，再决定是否执行
+    “线索 Agent”列出当前可用的企业线索发现 Agent，可单独测试已发布版本。
+    “线索编排”直接显示七个核心节点。选择节点查看配置、输入输出说明、源码。
+    “提取企业事实”支持修改提示词和离线策略。“资源与评测 → 模型管理”展示服务端连接，凭据仍在环境变量中。
+    点击“＋ 添加节点”选择规则，或双击、右键画布空白处选择节点。也可直接将工具栏规则拖入画布。
+    新节点按数据依赖自动接线，拖动位置只改变布局。拖动圆点连接，或在右侧指定下游。点击连线可删除。
+    “保存草稿”保存到当前租户，不改业务执行。断线草稿可以保存，测试或发布前须补齐。
+    “测试运行”使用当前画布快照，不自动发布。提交后在“运行监控”看实际输入输出。
+    “发布”会影响该租户后续新业务任务。已排队、重试和等待审核的任务沿用原快照。
+    如需回退，从“版本记录”载入旧版本为草稿，验证后重新发布为新版本。
+
+离线示例
+    在内置 V1 点击“条件分支”，自动增加企业数判断和分数筛选。默认两家及以上才走筛选。
+    用默认条件测试，匹配 2 家，达到 96 分的 1 家送审。将条件阈值改为 3，再测会绕过筛选，送审 2 家。
+    此案例只使用样本企业，未接云客聊天记录或实际 CRM。请勿为体验示例点击发布。
+
+体验一次完整流程
+    1. 点击“测试运行”，目标行业填“制造业、物流”，地区填“上海、江苏”。
+    2. 点击“开始运行”，选择画布节点查看输入、输出、处理逻辑和 Python 源码。
+    3. 在“提取企业事实”查看 Prompt。启用模型时可查看请求、响应和用量。
+    4. 在“人工审核与恢复”逐条通过或拒绝。最后一条决定提交后重新入队，Worker 自动恢复。
+    5. 进入“运行历史”选择记录，点击“回放”。回放不会再次推理或写入 CRM。
+
+可选：接入已配置的大模型
+    在 .env.local 设置 LEAD_AGENT_MODEL_PROVIDER 和对应密钥。
+    deepseek 使用 DEEPSEEK_API_KEY，chatgpt 使用 OPENAI_API_KEY。
+    在 .env.local 设置 LEAD_AGENT_LLM_EXTRACTION_ENABLED=true，重启终端 A 和 B。
+    Qwen 使用 OpenAI 兼容协议，配置放在 .env.local，进程环境变量优先。
+    LEAD_AGENT_MODEL_PROVIDER=qwen
+    LEAD_AGENT_MODEL=qwen3.8-flash-next-iq3_s
+    LEAD_AGENT_MODEL_BASE_URL=http://192.168.0.100:8000/v1
+    QWEN_API_KEY 通过本地私有配置提供，不要将真实密钥提交到仓库。
+    连通性检查  .\.venv\Scripts\lead-agent.exe model-check
+    开启后，业务任务也会调用模型。新建线索调试默认勾选模型，明确指定离线的流程除外。
+    报价复核 V2 发送客户等级、产品明细和合计金额生成建议，确定性计算金额并保留审批条件。
+    关闭真实调用时设置 LEAD_AGENT_LLM_EXTRACTION_ENABLED=false，再重启 API 和所有 Worker。
+    模型地址使用 HTTP，仅在可信内网使用。模型请求可能产生费用。
+    统一数据库会保存提示词、结构化响应和执行快照，请使用测试数据。
+
+04 官方 Studio
+    选择 lead_discovery，新建线程，提交下面的 JSON
+    {"target_profile":{"industry":["制造业","物流"],"regions":["上海","江苏"]}}
+
+    在 human_review 暂停后，Resume 值填写
+    {"review_complete":true}
+    该值仅模拟放行，不会提交业务审核决定。
+
+附录 E  业务接口示例与常用命令
+在第三个 PowerShell 终端中执行。需要先启动 01 FastAPI 和 02 Worker。
+以下示例会在当前业务库创建测试任务，请仅在测试环境使用。
+
+    $base = 'http://127.0.0.1:8000/internal/lead-agent/tasks'
+    $headers = @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
+    $json = '{"tenant_id":"demo-tenant","target_profile":{"industry":["制造业","物流"],"regions":["上海","江苏"]}}'
+    $task = Invoke-RestMethod -Method Post -Uri $base -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+    $task
+    $taskUrl = "$base/$($task.task_id)"
+    Invoke-RestMethod -Uri "$($taskUrl)?tenant_id=demo-tenant"
+    Invoke-RestMethod -Uri "$taskUrl/review-items?tenant_id=demo-tenant"
+
+    创建任务返回 202 表示已入队。Worker 处理后重新执行最后两行查看状态和审核项。
+    WAITING_REVIEW 表示有待处理事项。通过 /docs 提交审核决定，全部决定提交后自动恢复。
+    在工作台点击“运行历史”→“业务任务”，搜索上面返回的任务 ID。示例要求可见租户为 demo-tenant。
+    业务审核入口为 /docs 中 POST /internal/lead-agent/review-items/{item_id}/decision。
+    工作台的审核按钮只对调试任务开放，业务记录仅供查看。
+
+以下两个命令按需单独执行，沿用上面的 $taskUrl。取消单个任务不会停止 Worker。
+    取消任务
+    Invoke-RestMethod -Method Post -Uri "$taskUrl/cancel?tenant_id=demo-tenant"
+    尝试从检查点恢复（仅适用于允许恢复的状态，不能跳过未完成的审核）
+    Invoke-RestMethod -Method Post -Uri "$taskUrl/resume?tenant_id=demo-tenant"
+
+提交一条离线调试样本到统一队列，打印任务 ID 后退出。由 Worker 执行，需手动审核。
+    .\.venv\Scripts\lead-agent.exe demo
+
+检查模型连通性（需要配置密钥，会实际调用模型并可能计费）
+    .\.venv\Scripts\lead-agent.exe model-check
+
+生成和打开离线流程图，不需要启动任何服务
+    .\.venv\Scripts\lead-agent.exe graph
+    .\.venv\Scripts\lead-agent.exe graph -o docs/lead-discovery.html
+    .\.venv\Scripts\lead-agent.exe graph -o build/lead-discovery.mmd
+    Invoke-Item .\docs\lead-discovery.html
+
+查看命令帮助、检查依赖和执行测试
+    .\.venv\Scripts\lead-agent.exe --help
+    .\.venv\Scripts\lead-agent.exe worker --help
+    .\.venv\Scripts\python.exe -m pip check
+    .\.venv\Scripts\python.exe -m pytest -q
+
+    测试默认使用临时 SQLite。若设置了 LEAD_AGENT_TEST_DATABASE_URL，必须确认它指向独立测试库。

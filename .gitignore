@@ -1,0 +1,9 @@
+/build/
+/.venv/
+/.langgraph_api/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.env.local
+/frontend/node_modules/
+/frontend/dist/

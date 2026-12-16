@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from lead_agent.api import create_app
 
 
+# 从 HTTP 入口验证任务提交、查询和人工审核的衔接。
 def test_task_review_api(tmp_path, caplog):
     caplog.set_level(logging.INFO)
     app = create_app(tmp_path / "agent.sqlite", tmp_path / "checkpoints.sqlite")
@@ -130,6 +131,7 @@ def test_task_review_api(tmp_path, caplog):
         assert replay.json() == decision.json()
 
 
+# 验证补查接口重复请求的幂等性及租户隔离。
 def test_followup_review_is_idempotent_and_tenant_scoped(tmp_path):
     app = create_app(tmp_path / "agent.sqlite", tmp_path / "checkpoints.sqlite")
     with TestClient(app) as client:
@@ -168,6 +170,7 @@ def test_followup_review_is_idempotent_and_tenant_scoped(tmp_path):
         assert client.app.state.agent.get_task(first.json()["followup_task_id"], "tenant-b") is None
 
 
+# 验证合并接口的批准、驳回、并发冲突与跨租户访问处理。
 def test_merge_request_api_confirmation_rejection_conflict_and_tenant_scope(tmp_path):
     app = create_app(tmp_path / "agent.sqlite", tmp_path / "checkpoints.sqlite")
     with TestClient(app) as client:

@@ -11,6 +11,7 @@ from lead_agent.settings import RuntimeSettings
 from lead_agent.tools import create_candidate_search_tool
 
 
+# 验证样本源返回的数据可解析成业务候选对象。
 def test_candidate_source_contract_returns_schema_valid_candidates(profile):
     source = FixtureCandidateSource()
 
@@ -21,6 +22,7 @@ def test_candidate_source_contract_returns_schema_valid_candidates(profile):
     assert candidate.evidence[0].source_url.host == candidate.domain
 
 
+# 验证企业身份与来源链接经过规范化，避免格式差异影响去重。
 def test_candidate_normalizes_identity_and_evidence_urls():
     source = dict(FixtureCandidateSource().candidates[0])
     source["domain"] = "WWW.SMART-FACTORY.EXAMPLE."
@@ -38,6 +40,7 @@ def test_candidate_normalizes_identity_and_evidence_urls():
         LeadCandidate.model_validate({**source, "domain": "unrelated.example"})
 
 
+# 验证搜索工具通过输入模型校验参数后再调用数据源。
 def test_candidate_source_is_exposed_as_validated_langchain_tool(profile):
     source = FixtureCandidateSource()
     tool = create_candidate_search_tool(source)
@@ -51,6 +54,7 @@ def test_candidate_source_is_exposed_as_validated_langchain_tool(profile):
         tool.invoke({"target_profile": profile, "max_results": 51})
 
 
+# 验证模拟 CRM 对重复写入遵守幂等约定。
 def test_fake_crm_contract_is_idempotent():
     crm = FakeCrmAdapter()
     payload = {"company_name": "Example Co"}
@@ -61,7 +65,11 @@ def test_fake_crm_contract_is_idempotent():
     assert replay == first
 
 
+# 验证环境变量能正确转换为运行配置。
 def test_runtime_settings_read_environment(monkeypatch, tmp_path):
+    # 此用例检查 SQLite 文件路径，避免开发机 .env.local 中的服务端参数影响测试。
+    monkeypatch.setenv("LEAD_AGENT_DB_TYPE", "sqlite")
+    monkeypatch.setenv("LEAD_AGENT_DATABASE_URL", "")
     monkeypatch.setenv("LEAD_AGENT_DB_PATH", str(tmp_path / "business.sqlite"))
     monkeypatch.setenv("LEAD_AGENT_CHECKPOINT_PATH", str(tmp_path / "graph.sqlite"))
     monkeypatch.setenv("LEAD_AGENT_HOST", "0.0.0.0")

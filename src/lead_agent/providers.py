@@ -6,10 +6,13 @@ from lead_agent.crm import CrmRecord
 from lead_agent.models import TargetProfile
 
 
+# 企业数据源接口，工作流只依赖搜索和定向补查两种能力。
 class CandidateSource(Protocol):
+    # 按画像和数量上限返回带来源的企业原始资料。
     def search(self, target_profile: TargetProfile, max_results: int) -> list[dict]:
         """Return raw candidate payloads with source evidence attached."""
 
+    # 限定一家企业及待补字段，避免补资料时重新搜索整个市场。
     def enrich(
         self,
         target_profile: TargetProfile,
@@ -19,11 +22,14 @@ class CandidateSource(Protocol):
         """Return targeted updates for one company without starting a broad search."""
 
 
+# CRM 写入接口，允许服务层注入真实客户端或内存替身。
 class CrmAdapter(Protocol):
+    # 依据幂等键创建或更新记录，返回可关联的 CRM 回执。
     def upsert(self, *, idempotency_key: str, candidate: dict) -> CrmRecord:
         """Idempotently create or update a CRM record."""
 
 
+# 内置的示例企业与证据，支持离线演示和自动化测试。
 FIXTURE_CANDIDATES = [
     {
         "company_name": "示例智造科技有限公司",
@@ -64,14 +70,19 @@ FIXTURE_CANDIDATES = [
 ]
 
 
+# 使用内置样本的实现，便于在外部数据接口尚未接通时运行工作流。
 class FixtureCandidateSource:
+    # 允许测试传入自定义样本，传空列表可模拟搜不到企业。
     def __init__(self, candidates: list[dict] | None = None) -> None:
+        # 当前数据源持有的候选列表，仅在未传入时采用默认样本。
         self.candidates = candidates if candidates is not None else FIXTURE_CANDIDATES
 
+    # 从样本头部截取指定数量并浅拷贝各记录，画像筛选留给后续节点。
     def search(self, target_profile: TargetProfile, max_results: int) -> list[dict]:
         del target_profile
         return [dict(candidate) for candidate in self.candidates[:max_results]]
 
+    # 忽略大小写及 www. 前缀按域名查找，最多返回一条完整样本，未按字段裁剪。
     def enrich(
         self,
         target_profile: TargetProfile,
