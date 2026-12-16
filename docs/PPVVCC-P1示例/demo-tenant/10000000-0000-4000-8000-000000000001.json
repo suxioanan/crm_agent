@@ -1,0 +1,49 @@
+{
+  "opportunity_id": "10000000-0000-4000-8000-000000000001",
+  "customer_name": "示例工厂",
+  "bindings": [
+    {
+      "identity_key": "wx-account-a-contact-b",
+      "contact_id": "20000000-0000-4000-8000-000000000002",
+      "method": "confirmed",
+      "role": "supporter",
+      "role_basis": "本单项目组已核实支持者身份",
+      "valid_from": "2026-09-01T08:00:00+08:00"
+    }
+  ],
+  "records": [
+    {
+      "opportunity_id": "10000000-0000-4000-8000-000000000001",
+      "identity_key": "wx-account-a-contact-b",
+      "role": "unknown",
+      "source": "wecom",
+      "speaker": "采购对接人",
+      "medium": "text",
+      "quote": "我确认上月因人工分拣错误产生的返工成本是三万元。",
+      "locator": "msg-10",
+      "occurred_at": "2026-09-10T11:00:00+08:00"
+    },
+    {
+      "opportunity_id": "10000000-0000-4000-8000-000000000001",
+      "identity_key": "wx-account-a-contact-b",
+      "role": "unknown",
+      "source": "wecom",
+      "speaker": "采购对接人",
+      "medium": "text",
+      "quote": "项目由生产总监拍板，我同意帮忙引荐。",
+      "locator": "msg-15",
+      "occurred_at": "2026-09-15T11:00:00+08:00"
+    },
+    {
+      "opportunity_id": "10000000-0000-4000-8000-000000000001",
+      "identity_key": "wx-account-a-contact-b",
+      "role": "unknown",
+      "source": "wecom",
+      "speaker": "采购对接人",
+      "medium": "text",
+      "quote": "本条在截止时间之后，应当排除。",
+      "locator": "msg-23",
+      "occurred_at": "2026-09-23T11:00:00+08:00"
+    }
+  ]
+}

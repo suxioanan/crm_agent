@@ -112,7 +112,7 @@ def test_existing_sqlite_upgrade(files, monkeypatch):
                 db_conn.execute("SELECT version_num FROM alembic_version").one()[
                     "version_num"
                 ]
-                == "0006"
+                == "0009"
             )
 
 

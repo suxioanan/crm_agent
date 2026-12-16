@@ -162,3 +162,124 @@
     width: 100%;
   }
 }
+
+.role-audit {
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+}
+.role-audit table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  background: white;
+}
+.role-audit td,
+.role-audit th {
+  padding: 8px;
+  text-align: left;
+  border-bottom: 1px solid #d7e4e9;
+}
+.role-audit th {
+  background: #e8f3f6;
+}
+.role-audit td:nth-child(2) {
+  color: #066d62;
+  font-weight: bold;
+}
+.role-audit td:nth-child(3) {
+  color: #945309;
+  background: #fffcf2;
+}
+.role-audit details {
+  padding: 5px 0;
+}
+.role-audit summary {
+  cursor: pointer;
+}
+
+.profile-dialog {
+  width: min(1000px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  border: 1px solid #d5e2ed;
+  border-radius: 14px;
+  padding: 22px;
+  color: #12304a;
+  white-space: normal;
+  text-align: left;
+  box-shadow: 0 18px 80px #0c223540;
+}
+.profile-dialog::backdrop {
+  background: #112a4466;
+}
+.profile-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 2fr) minmax(360px, 3fr);
+  gap: 20px;
+}
+.profile-grid section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  max-height: 66vh;
+  overflow: auto;
+  padding: 4px;
+}
+.profile-grid .profile-row {
+  display: grid;
+  width: 100%;
+  height: auto;
+  gap: 5px;
+  text-align: left;
+  justify-content: start;
+  margin-top: 8px;
+  padding: 12px;
+  white-space: normal;
+}
+.profile-row[aria-pressed="true"] {
+  background: #e3f5ef;
+  border-color: #058071;
+}
+.profile-form {
+  display: grid;
+  gap: 9px;
+  margin: 14px 0;
+}
+.profile-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.profile-grid input,
+.profile-grid select,
+.profile-grid textarea {
+  min-width: 0;
+  width: 100%;
+  padding: 9px;
+  border: 1px solid #cbdbea;
+  border-radius: 6px;
+  background: #fff;
+  color: #12304a;
+}
+.profile-grid article {
+  padding: 12px;
+  border-top: 1px solid #d5e2ed;
+}
+.profile-dialog p {
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: normal;
+}
+@media (max-width: 800px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+  .profile-grid section:first-child {
+    max-height: 30vh;
+  }
+}

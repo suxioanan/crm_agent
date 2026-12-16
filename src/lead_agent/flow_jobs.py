@@ -537,6 +537,17 @@ def process_one(service):
 
     def persist(status):
         with repo.connect() as db:
+            profile_pause = (
+                status == "WAITING" and row["flow_id"] == AGENT_PREFIX + "ppvvcc"
+            )
+            if (
+                status in ("WAITING", "COMPLETED")
+                and row["flow_id"] == AGENT_PREFIX + "ppvvcc"
+            ):
+                from lead_agent import workroom_cycles
+
+                db.lock_writes()
+                workroom_cycles.persist(db, row["tenant_id"], jid, payload, status)
             changed = db.execute(
                 "UPDATE studio_job SET status=?,updated=?,payload=? WHERE id=? AND status='RUNNING'",
                 (status, now(), dump(payload), jid),
@@ -545,6 +556,10 @@ def process_one(service):
                 if status == "FAILED":
                     return
                 raise RuntimeError("任务已过期")
+            if profile_pause:
+                from lead_agent.role_profiles import observe
+
+                observe(db, row["tenant_id"], jid, payload)
             if "evaluation" in payload:
                 value = payload.get("result", payload.get("error", ""))
                 actual = value if isinstance(value, str) else dump(value)

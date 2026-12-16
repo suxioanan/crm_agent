@@ -2,12 +2,21 @@
 
 import json
 from pathlib import Path
-from typing import TypedDict
 
-from langgraph.graph import END, START, StateGraph
+from langgraph.graph import END, START
 from langgraph.types import interrupt
 
+from lead_agent import (
+    cos_workroom,
+    review_dates,
+    role_profiles,
+    workroom_graph,
+    workroom_review,
+)
+from lead_agent import workroom_cycles as cycles
+from lead_agent import workroom_memory as memory
 from lead_agent import workroom_rules as rules
+from lead_agent import workroom_verification as verification
 from lead_agent.agent_registry import BaseAgent, register_agent
 from lead_agent.cos_workroom import (
     DTO,
@@ -15,46 +24,11 @@ from lead_agent.cos_workroom import (
     Case,
     Fact,
     Plan,
-    Review,
     check_scope,
     facts,
-    infer,
-    references,
     snapshot,
     uid,
 )
-
-
-class State(TypedDict, total=False):
-    opportunity: dict
-    primary_contact: dict
-    evidence: list
-    history: list
-    as_of: str | None
-    audit: dict
-    events: list
-    verified: list
-    issues: list
-    scored: list
-    control: dict
-    context: dict
-    versions: dict
-    analysis_id: str
-    raw: dict
-    refs: dict
-    analysis: dict
-    total: int | None
-    confirmed: bool
-    gaps: list
-    primary: str
-    plan: dict
-    task: dict
-    feedback: dict
-    task_review: dict
-    gap_review: dict
-    route: str
-    completed: list
-    result: dict
 
 
 class Result(DTO):
@@ -78,6 +52,82 @@ def ask(title, body, fields):
     )
 
 
+def resolve_primary(s):
+    """仅唯一且在截止时间内的主攻关系可补位，其余只展示来源和登记时间。"""
+    from datetime import datetime, timezone
+
+    from lead_agent.workroom_memory import dt
+
+    ctx = s["context"]
+    c = ctx["primary_contact"]
+    cutoff = dt(s["as_of"]) if s.get("as_of") else datetime.now(timezone.utc)
+    rows = [
+        {**r, "later": dt(r["registered_at"]) > cutoff}
+        for r in s.get("contact_candidates", [])
+    ]
+    eligible = [r for r in rows if not r["later"] and r["source"] == "primary"]
+    missing = not c["verified"] or rules.has(
+        c["name"], "未核实|占位|待确认|未知|未指定"
+    )
+    conflict = len(eligible) > 1 or any(
+        s["primary_contact"].get("id") and c["id"] != r["id"] for r in eligible
+    )
+    reason = "沿用输入联系人"
+    if not eligible and any(
+        r["later"]
+        and r["source"] == "primary"
+        and (r["id"] == c["id"] or not s["primary_contact"].get("id"))
+        for r in rows
+    ):
+        c = {**c, "verified": False}
+        reason = "主攻关系登记晚于截止时间，须补充当时的独立依据"
+    elif conflict:
+        c = {**c, "verified": False}
+        reason = "主攻关系冲突，请人工核对"
+    elif missing and eligible:
+        r = eligible[0]
+        c = dict(name=r["name"], id=r["id"], verified=True)
+        reason = "截止时间内唯一已确认主攻关系"
+    elif missing:
+        reason = "缺少已核实主攻关系，需人工补充依据"
+    return dict(
+        context={**ctx, "primary_contact": c},
+        contact_review=dict(candidates=rows, reason=reason),
+    )
+
+
+def verify_primary(s):
+    """销售须另行给出核实依据。不会同时提升沟通发言人的角色。"""
+    answer = ask(
+        "核实本商机主攻联系人",
+        dict(contact_review=s["contact_review"]),
+        {
+            "contact": dict(
+                type="string",
+                title="已核实联系人 UUID",
+                pattern="^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$",
+            ),
+            "name": dict(type="string", title="已核实姓名", minLength=1, maxLength=100),
+            "basis": dict(
+                type="string",
+                title="截至分析日已担任主攻联系人的依据（不能仅凭参与、称呼或后补关系）",
+                minLength=5,
+                maxLength=500,
+            ),
+        },
+    )
+    c = dict(name=answer["name"].strip(), id=answer["contact"], verified=True)
+    return dict(
+        primary_contact=c,
+        context={**s["context"], "primary_contact": c, "evidence": s["source_rows"]},
+        contact_review={
+            **s["contact_review"],
+            "reason": "人工核实",
+            "basis": answer["basis"],
+        },
+    )
+
+
 def confirm(s):
     """查看本轮六维与候选 GAP。确认后开放全部 GAP，按返回顺序设置首项为主差距。"""
     analysis = s["analysis"]
@@ -87,7 +137,10 @@ def confirm(s):
         dict(
             opportunity=ctx["opportunity"],
             contact=ctx["primary_contact"],
+            contact_review=s["contact_review"],
             audit=s["audit"],
+            verification=s["verification"],
+            delta=s["delta"],
             dimensions=analysis["dimensions"],
             total=s["total"],
             gaps=analysis["gaps"],
@@ -96,11 +149,25 @@ def confirm(s):
             "action": choice(
                 "请核对阶段、周期、主攻联系人和证据版本",
                 ["保留草稿"]
+                + (
+                    ["核实主攻联系人"]
+                    if "主攻联系人未核实，请核实后重新分析。" in s["audit"]["holds"]
+                    else []
+                )
                 + ([] if s["audit"]["holds"] else ["确认当前快照"])
+                + (
+                    ["复核业务角色"]
+                    if s["verification"]["roles"] and not s["audit"]["holds"]
+                    else []
+                )
                 + ["资料已变更，停止本轮"],
             )
         },
     )
+    if answer["action"] == "核实主攻联系人":
+        return dict(route="verify_primary")
+    if answer["action"] == "复核业务角色":
+        return dict(route="role_review")
     if s["audit"]["holds"] or answer["action"] != "确认当前快照":
         return dict(
             route="finish",
@@ -109,32 +176,96 @@ def confirm(s):
             primary="",
             result={"status": answer["action"]},
         )
-    gaps = [
+    return cycles.commit_gaps(s)
+
+
+def role_review(s):
+    """按建议逐组核对原话与历史主体。只核实角色，不允许客户端直接指定分数。"""
+    choices = {p["key"]: p for p in s["verification"]["roles"]}
+    result = ask(
+        "复核业务角色",
+        dict(verification=s["verification"]),
         dict(
-            **g,
-            id=uid(),
-            number=i + 1,
-            state="open",
-            is_primary=i == 0,
-            analysis_id=s["analysis_id"],
-        )
-        for i, g in enumerate(analysis["gaps"])
-    ]
-    for g in gaps:
-        if g.get("plan"):
-            g["plan"].update(
-                id=uid(),
-                revision=1,
-                state="draft",
-                contact_id=ctx["primary_contact"]["id"],
-                gap_id=g["id"],
-            )
-    return dict(
-        confirmed=True,
-        gaps=gaps,
-        primary=gaps[0]["id"] if gaps else "",
-        route="select" if gaps else "finish",
+            key=choice("选择建议编号", list(choices)),
+            outcome=choice(
+                "处理方式", ["返回草稿", "驳回建议", "确认支持者", "确认权力支持者"]
+            ),
+            contact=dict(
+                type="string",
+                title="核实后的联系人 UUID（返回或驳回填 -）",
+                default="-",
+                maxLength=36,
+            ),
+            reason=dict(
+                type="string",
+                title="核实依据或驳回原因（返回时填 -）",
+                default="-",
+                maxLength=300,
+            ),
+        ),
     )
+    if result["outcome"] == "返回草稿":
+        return dict(route="confirm")
+    item = choices[result["key"]]
+    role = {"确认支持者": "supporter", "确认权力支持者": "power_supporter"}.get(
+        result["outcome"]
+    )
+    log = dict(
+        **result,
+        refs=item["refs"],
+        suggested=item["role"],
+        actions=item["actions"],
+        evidence=[
+            dict(id=s["refs"][ref], version=s["versions"][s["refs"][ref]])
+            for ref in item["refs"]
+        ],
+    )
+    decisions = s.get("role_decisions", []) + [log]
+    if not role:
+        remaining = [x for x in s["proposals"] if x["key"] != item["key"]]
+        return dict(role_decisions=decisions, proposals=remaining, route="dual")
+    ctx = s["context"]
+    rows = [dict(r) for r in ctx["evidence"]]
+    events = list(s["events"])
+    mapping = [m for m in s["memory"]["mapping"] if m["ref"] not in item["refs"]]
+    for ref in item["refs"]:
+        r = rows[rules.idx(ref) - 1]
+        r.update(author_contact_id=result["contact"], role=role)
+        mapping.append(
+            dict(
+                ref=ref,
+                status="confirmed",
+                contact_id=result["contact"],
+                role=role,
+                basis=[result["reason"]],
+            )
+        )
+        for fact in verification.extra_events(ref, r):
+            if fact not in events:
+                events.append(fact)
+    counts = dict(s["memory"]["identity"])
+    for ref in item["refs"]:
+        previous = next(
+            (m["status"] for m in s["memory"]["mapping"] if m["ref"] == ref), "unknown"
+        )
+        counts[previous] = counts.get(previous, 1) - 1
+        counts["confirmed"] = counts.get("confirmed", 0) + 1
+    return dict(
+        context={**ctx, "evidence": rows},
+        memory={
+            **s["memory"],
+            "mapping": mapping,
+            "identity": {k: v for k, v in counts.items() if v},
+        },
+        events=events,
+        role_decisions=decisions,
+        route="recheck",
+    )
+
+
+def recheck(s):
+    """人工核实后沿用冻结的事实和版本，清空旧的核查提示并重新定档。"""
+    return rules.coverage(s)
 
 
 def current(s):
@@ -155,14 +286,17 @@ def select_gap(s):
     key = labels.get(response["selection"])
     if not key:
         return {"route": "finish"}
+    g = next(item for item in rows if item["id"] == key)
     return dict(
         primary=key,
-        gaps=[{**g, "is_primary": g["id"] == key} for g in s["gaps"]],
-        route="plan",
-        feedback={},
-        task_review={},
-        gap_review={},
-        task={},
+        gaps=[{**item, "is_primary": item["id"] == key} for item in s["gaps"]],
+        **{
+            "feedback": {},
+            "task_review": {},
+            "gap_review": {},
+            "task": {},
+            **cycles.resume_gap(s, g),
+        },
     )
 
 
@@ -196,7 +330,11 @@ def edit_plan(s):
     if action == "返回选择 GAP":
         return dict(route="select")
     values = Plan.model_validate(answer).model_dump()
-    changed = draft.get("revising") or any(draft.get(k) != v for k, v in values.items())
+    changed = (
+        draft.get("contact_id") != contact["id"]
+        or draft.get("revising")
+        or any(draft.get(k) != v for k, v in values.items())
+    )
     plan = dict(
         **values,
         id=draft.get("id") or uid(),
@@ -235,6 +373,9 @@ def dispatch(s):
     return dict(
         plan=plan,
         gaps=update_plan(s, plan),
+        feedback={},
+        task_review={},
+        gap_review={},
         task=dict(
             id=uid(),
             source_type="ppvvcc",
@@ -336,48 +477,12 @@ def collect(s):
     return dict(
         feedback={
             **s["feedback"],
+            "dynamic": False,
             "evidence": rows,
             "versions": {x["id"]: x["version"] for x in rows},
         },
         route="gap_review" if gap_mode else "task_review",
     )
-
-
-def review(model, s, kind):
-    task = s["task"]
-    rows = s["feedback"]["evidence"]
-    payload = dict(opportunity=s["context"]["opportunity"], evidence=rows)
-    if kind == "task_review":
-        payload.update(
-            task_id=task["id"],
-            source_type=task["source_type"],
-            source_revision=task["source_revision"],
-            target=task["snapshot"],
-            feedback={k: s["feedback"][k] for k in ("choice", "note")},
-        )
-    else:
-        g = current(s)
-        payload.update(
-            gap={k: g[k] for k in ("id", "dimension", "target", "criteria")},
-            note=s["feedback"]["note"],
-        )
-    raw, refs = infer(model, kind, payload)
-    check = Review.model_validate(raw).model_dump()
-    check["matched_evidence_ids"] = references(
-        check["matched_evidence_ids"],
-        refs,
-        check["outcome"] == "ready_for_confirmation",
-    )
-    if check["missing"] and check["outcome"] == "ready_for_confirmation":
-        check["outcome"] = "needs_evidence"
-    if check["outcome"] == "ready_for_confirmation" and all(
-        x["role"] == "sales" for x in rows if x["id"] in check["matched_evidence_ids"]
-    ):
-        check.update(
-            outcome="needs_evidence", missing=["仅引用了销售自述，请补充客户侧活动。"]
-        )
-    check["versions"] = {x["id"]: x["version"] for x in rows}
-    return check
 
 
 def task_confirm(s):
@@ -453,6 +558,8 @@ def finish(s):
             analysis_id=s["analysis_id"],
             analysis=s["analysis"],
             audit=s["audit"],
+            verification=s["verification"],
+            delta=s["delta"],
             versions=s["versions"],
             total=s["total"],
             gaps=s["gaps"],
@@ -468,18 +575,83 @@ def finish(s):
     name="PPVVCC Agent",
     version=2,
     category="商机攻坚",
-    description="依据 COS 作战室量表分析已选沟通证据，确认六维草稿、跟进主差距，分别复检任务和 GAP。",
+    description="本地业务模拟 · 共享正式推理核心，另含联系人复核、跨周期追踪、人工确认和模拟派单。",
     input_schema=Case,
     output_schema=Result,
 )
 class WorkroomAgent(BaseAgent):
     uses_model = True
     requires_model = True
-    revision_modules = (rules,)
+    revision_modules = (
+        review_dates,
+        cycles,
+        workroom_graph,
+        workroom_review,
+        rules,
+        memory,
+        cos_workroom,
+        verification,
+        role_profiles,
+    )
+    prepare_context = staticmethod(memory.prepare)
 
     @staticmethod
     def validate_reply(node, answer, state):
         # 在恢复前拒绝错误表单，保留原检查点供销售更正。
+        if node == "verify_primary":
+            if (
+                not int(answer["contact"].replace("-", ""), 16)
+                or len(answer["basis"].strip()) < 5
+                or not answer["name"].strip()
+                or rules.has(answer["name"], "未核实|占位|待确认|未知|未指定")
+            ):
+                raise ValueError("请补充真实联系人和核实依据")
+            if any(
+                r["id"] == answer["contact"] and r["name"] != answer["name"].strip()
+                for r in state["contact_review"]["candidates"]
+            ):
+                raise ValueError("所填姓名与候选人编号不一致")
+        if node == "role_review" and answer["outcome"] != "返回草稿":
+            from uuid import UUID
+
+            if answer["reason"].strip() in ("", "-"):
+                raise ValueError("请说明核实或驳回依据")
+            if answer["outcome"] != "驳回建议":
+                p = next(
+                    x
+                    for x in state["verification"]["roles"]
+                    if x["key"] == answer["key"]
+                )
+                if not p["role"] or (
+                    answer["outcome"] == "确认权力支持者"
+                    and p["role"] != "power_supporter"
+                ):
+                    raise ValueError(
+                        "无对应角色证据，不能升级。请补充核实材料后重新分析"
+                    )
+                cid = answer["contact"]
+                if not rules.has(cid, r"^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$"):
+                    raise ValueError("请填写已核实的联系人 UUID，不允许凭称呼推断。")
+                if (
+                    str(UUID(cid)) != cid
+                    or UUID(cid).int == 0
+                    or (p["contact_id"] and cid != p["contact_id"])
+                ):
+                    raise ValueError("需填写与原映射一致的非空联系人 UUID")
+                if any(
+                    r.get("author_contact_id") == cid
+                    and r["role"]
+                    not in (
+                        "unknown",
+                        (
+                            "supporter"
+                            if answer["outcome"] == "确认支持者"
+                            else "power_supporter"
+                        ),
+                    )
+                    for r in state["context"]["evidence"]
+                ):
+                    raise ValueError("与已有项目角色冲突，请核对原始映射")
         if node == "evidence_form":
             rows = facts(answer["evidence"], state["context"]["opportunity"]["id"])
             baseline = {e["id"]: e for e in state["context"]["evidence"]}
@@ -497,56 +669,75 @@ class WorkroomAgent(BaseAgent):
     )
     rubric = SCALES
 
-    def extract_events(self, s):
-        """识别原话中的沟通事实、待办、条件与更正，不生成分数。"""
-        return rules.extract(self.model, s)
-
-    def assess(self, s):
-        """只为已通过证据检查的业务阻碍生成方案。"""
-        return rules.propose(self.model, s)
-
-    def task_review(self, s):
-        """只核对本版本行动计划的交付条件。"""
-        check = review(self.model, s, "task_review")
-        return dict(task_review=check, task={**s["task"], "state": check["outcome"]})
-
-    def gap_review(self, s):
-        """根据业务差距的目标和通过条件重新判断，不能直接沿用任务审核结果。"""
-        return dict(gap_review=review(self.model, s, "gap_review"))
+    graph_source = staticmethod(workroom_graph.build_graph)
 
     def build_graph(self):
-        g = StateGraph(State)
-        nodes = [
+        return workroom_graph.build_graph(self.model, MockAdapter())
+
+
+class MockAdapter:
+    """本地业务模拟。工作台负责人工干预与模拟台账，分析规则由共享图执行。"""
+
+    standalone = False
+
+    def review_input(self, s, kind):
+        if (
+            kind == "gap_review"
+            and s["feedback"].get("dynamic")
+            and s.get("gap_review")
+        ):
+            return dict(reuse=s["gap_review"])
+        rows = s["feedback"]["evidence"]
+        # 补证是新的证据窗口，复检时重新核对绑定、冲突和可信度。
+        review = workroom_graph.review_window(s, rows)
+        target = s["task"]["snapshot"] if kind == "task_review" else current(s)
+        return dict(
+            rows=review["context"]["evidence"],
+            target=target,
+            audit=review["audit"],
+            trust=review["trust"],
+        )
+
+    def review_result(self, s, kind, report):
+        if kind == "task_review":
+            return dict(
+                task_review=report, task={**s["task"], "state": report["outcome"]}
+            )
+        return dict(gap_review=report)
+
+    def nodes(self, core, checks):
+        return [
             ("snapshot", snapshot, "冻结本单证据"),
-            ("coverage", rules.coverage, "覆盖与角色核查"),
-            ("extract_events", self.extract_events, "提取原文事实"),
-            ("timeline", rules.timeline, "时间线与冲突"),
-            ("score", rules.score, "按量表定档"),
-            ("assess", self.assess, "阻碍与行动建议"),
-            ("validate", rules.review_draft, "核验分数与引用"),
+            ("merge_history", memory.merge, "合并历史证据"),
+            ("collect_history", cycles.collect_history, "合并上轮原始证据"),
+            ("resolve_primary", resolve_primary, "核查主攻关系"),
+            ("verify_primary", verify_primary, "人工核实主攻联系人"),
+            *core,
             ("confirm", confirm, "确认六维草稿"),
+            ("role_review", role_review, "人工核实角色"),
+            ("recheck", recheck, "复算前核查"),
             ("select", select_gap, "选择主 GAP"),
             ("plan_edit", edit_plan, "修订行动计划"),
             ("dispatch", dispatch, "下发任务快照"),
             ("feedback_form", feedback, "执行反馈"),
             ("evidence_form", collect, "选择成果证据"),
-            ("task_check", self.task_review, "任务复检"),
+            checks[0],
             ("task_confirm", task_confirm, "确认任务完成"),
-            ("gap_check", self.gap_review, "GAP 复检"),
+            checks[1],
             ("gap_close", gap_close, "确认关闭差距"),
             ("finish", finish, "本轮结论"),
         ]
-        for order, (key, fn, title) in enumerate(nodes):
-            g.add_node(key, fn, metadata={"title": title, "order": order})
+
+    def connect(self, g):
         for a, b in [
             (START, "snapshot"),
-            ("snapshot", "coverage"),
-            ("coverage", "extract_events"),
-            ("extract_events", "timeline"),
-            ("timeline", "score"),
-            ("score", "assess"),
-            ("assess", "validate"),
-            ("validate", "confirm"),
+            ("snapshot", "merge_history"),
+            ("merge_history", "collect_history"),
+            ("collect_history", "resolve_primary"),
+            ("resolve_primary", "identity"),
+            ("verify_primary", "identity"),
+            ("recheck", "timeline"),
+            ("dual", "confirm"),
             ("dispatch", "feedback_form"),
             ("task_check", "task_confirm"),
             ("gap_check", "gap_close"),
@@ -561,8 +752,16 @@ class WorkroomAgent(BaseAgent):
             gap_review="gap_check",
         )
         for key, targets in {
-            "confirm": ["select", "finish"],
-            "select": ["plan", "finish"],
+            "confirm": ["select", "finish", "role_review", "verify_primary"],
+            "role_review": ["recheck", "dual", "confirm"],
+            "select": [
+                "plan",
+                "finish",
+                "feedback",
+                "evidence",
+                "task_confirm",
+                "gap_close",
+            ],
             "plan_edit": ["plan", "select", "dispatch"],
             "feedback_form": ["feedback", "plan", "evidence"],
             "evidence_form": ["task_review", "gap_review"],

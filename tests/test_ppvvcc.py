@@ -272,6 +272,7 @@ class ReviewChat:
             verdict="uncertain" if self.mode == "uncertain" else "affirmed",
             excerpt="虚构片段" if self.mode == "fiction" else "就按原方案执行",
             reason="指向本单方案",
+            dates=[dict(source="E4", event="验收", raw="7月20日", normalized="07-20")],
             proposal_id="E9" if self.mode == "unknown" else "E4",
         )
         return dict(
@@ -376,6 +377,9 @@ def test_complete_direct_evidence_does_not_depend_on_spurious_reference(monkeypa
                 excerpt="我确认",
                 reason="客户明确确认",
                 proposal_id="R1",
+                dates=[
+                    dict(source="R1", event="验收", raw="7月20日", normalized="07-20")
+                ],
             )
         ),
     )

@@ -24,3 +24,21 @@ def profile():
         "excluded_industries": [],
         "required_fields": ["company_name", "source_url"],
     }
+
+
+@pytest.fixture
+def cfg(tmp_path, monkeypatch):
+    from lead_agent.settings import RuntimeSettings
+
+    for k, v in dict(
+        IS_MOCK="false",
+        LEAD_AGENT_RUN_TENANT="company-a",
+        LEAD_AGENT_RUN_TOKEN="t" * 40,
+        DB_TYPE="sqlite",
+        DB_AUTO_INIT="true",
+        LEAD_AGENT_LLM_EXTRACTION_ENABLED="true",
+        LEAD_AGENT_RUN_DB_PATH=str(tmp_path / "runs.sqlite"),
+        PPVVCC_YUNKE_INBOX="do-not-read",
+    ).items():
+        monkeypatch.setenv(k, v)
+    return RuntimeSettings.from_env()

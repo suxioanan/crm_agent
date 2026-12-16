@@ -205,7 +205,7 @@ def test_upgrade_preserves_inline_history(tmp_path):
     with repo.connect() as db:
         assert (
             db.execute("SELECT version_num FROM alembic_version").first()["version_num"]
-            == "0006"
+            == "0009"
         )
         info = json.loads(
             db.execute("SELECT detail FROM studio_evaluation WHERE job_id='j'").first()[

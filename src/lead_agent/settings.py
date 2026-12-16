@@ -15,6 +15,10 @@ from lead_agent.database import Database, DatabaseOptions
 # 类似 Spring 的 @ConfigurationProperties。frozen=True 使配置对象创建后不能直接改写字段。
 @dataclass(frozen=True)
 class RuntimeSettings:
+    # 生产模式只向一个受信服务身份开放一个租户的推理接口。
+    is_mock: bool = True
+    run_tenant: str = ""
+    run_token: str = field(default="", repr=False)
     # 服务端连接串可能含口令，禁止在配置对象的默认表示中打印。
     database_url: URL | None = field(default=None, repr=False)
     # API 与 Worker 共用的连接池和建表策略。
@@ -26,6 +30,7 @@ class RuntimeSettings:
     # HTTP 服务绑定地址，默认仅本机可访问。
     host: str = "127.0.0.1"
     # 工作台只允许监控该业务租户，前端不能自行切换。
+    yunke_inbox: str = ""
     workbench_tenant: str = "demo-tenant"
     # HTTP 服务监听端口。
     port: int = 8000
@@ -77,6 +82,10 @@ class RuntimeSettings:
             if value is not None
         }
         get = values.get
+        raw_mode = get("IS_MOCK", "true").strip().lower()
+        if raw_mode not in ("true", "false"):
+            raise ValueError("IS_MOCK must be true or false")
+        production = raw_mode == "false"
         port = int(get("LEAD_AGENT_PORT", "8000"))
         poll_seconds = float(get("LEAD_AGENT_WORKER_POLL_SECONDS", "2.0"))
         provider = get("LEAD_AGENT_MODEL_PROVIDER", "deepseek").lower()
@@ -114,15 +123,21 @@ class RuntimeSettings:
             "qwen": "QWEN_API_KEY",
         }[provider]
         return cls(
+            is_mock=not production,
+            run_tenant=get("LEAD_AGENT_RUN_TENANT", "").strip(),
+            run_token=get("LEAD_AGENT_RUN_TOKEN", "").strip() if production else "",
             # 本地工作台只读模型配置，不解析或连接正式业务库。
             database_url=database_from_env(sources) if read_storage else None,
             db_options=database_options(values) if read_storage else DatabaseOptions(),
-            db_path=Path(get("LEAD_AGENT_DB_PATH", "build/data/lead-agent.sqlite")),
+            db_path=Path(get("LEAD_AGENT_RUN_DB_PATH", "build/production/runs.sqlite"))
+            if production
+            else Path(get("LEAD_AGENT_DB_PATH", "build/data/lead-agent.sqlite")),
             checkpoint_path=Path(
                 get("LEAD_AGENT_CHECKPOINT_PATH", "build/data/checkpoints.sqlite")
             ),
             host=get("LEAD_AGENT_HOST", "127.0.0.1"),
             port=port,
+            yunke_inbox="" if production else get("PPVVCC_YUNKE_INBOX", "").strip(),
             workbench_tenant=get("LEAD_AGENT_WORKBENCH_TENANT", "demo-tenant").strip(),
             worker_poll_seconds=poll_seconds,
             model_provider=provider,  # type: ignore[arg-type]

@@ -115,8 +115,15 @@ def create_app(
     model_max_calls_per_task: int = 50,
     task_max_execution_seconds: int = 300,
 ) -> FastAPI:
-    if db_path is None and checkpoint_path is None:
-        settings = RuntimeSettings.from_env()
+    use_configured_storage = db_path is None and checkpoint_path is None
+    settings = RuntimeSettings.from_env(read_storage=use_configured_storage)
+    if not settings.is_mock:
+        from lead_agent.production import create_runtime
+
+        if db_path is None and not use_configured_storage:
+            raise ValueError("production 需要执行数据库")
+        return create_runtime(settings, db_path)
+    if use_configured_storage:
         if model_provider is None:
             from lead_agent.llm import configured_extraction_provider
 
@@ -175,8 +182,8 @@ def create_app(
 
     # 存活探针，返回进程响应状态，未检查外部 CRM 或模型连通性。
     @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
+    def health():
+        return {"status": "ok", "mode": "debug", "is_mock": True}
 
     # 接收任务并入队，HTTP 202 表示已受理。相同幂等键对应不同请求时返回 409。
     @app.post("/internal/lead-agent/tasks", status_code=status.HTTP_202_ACCEPTED)

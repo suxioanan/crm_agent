@@ -59,6 +59,12 @@ def check_size(value):
 
 
 def install(app, tenant):
+    from lead_agent import role_profiles, workroom_cycles
+
+    workroom_cycles.install(app, tenant)
+
+    role_profiles.install(app, tenant)
+
     def service():
         return app.state.agent
 
@@ -95,6 +101,11 @@ def install(app, tenant):
 
     @app.post("/api/debug-agents/{code}/runs", status_code=202)
     def launch(code: str, body: Start):
+        with service().repository.connect() as db:
+            db.lock_writes()
+            return enqueue(db, code, body)
+
+    def enqueue(db, code, body, trigger=None):
         spec = get(code)
         if spec.revision != body.revision:
             raise HTTPException(409, "Agent 已更新，请刷新后重新提交")
@@ -119,6 +130,7 @@ def install(app, tenant):
             ).hexdigest()[:32]
         )
         data = dict(
+            **({"trigger": trigger} if trigger else {}),
             inputs=inputs,
             revision=spec.revision,
             graph=spec.graph,
@@ -127,32 +139,50 @@ def install(app, tenant):
             if spec.cls.uses_model
             else None,
         )
-        with service().repository.connect() as db:
-            db.lock_writes()
-            old = db.execute(
-                "SELECT payload FROM studio_job WHERE id=? AND tenant_id=? AND flow_id=?",
-                (jid, tenant, PREFIX + code),
-            ).first()
-            if old:
-                prev = json.loads(old["payload"])
-                if prev["inputs"] != inputs or prev["revision"] != spec.revision:
-                    raise HTTPException(409, "提交编号已用于不同输入")
-            else:
-                db.execute(
-                    """INSERT INTO studio_job(id,tenant_id,flow_id,version,title,status,created,updated,payload)
-                VALUES(?,?,?,?,?,'QUEUED',?,?,?)""",
-                    (
-                        jid,
-                        tenant,
-                        PREFIX + code,
-                        spec.meta["version"],
-                        spec.meta["title"],
-                        now(),
-                        now(),
-                        dump(data),
-                    ),
+        old = db.execute(
+            "SELECT payload FROM studio_job WHERE id=? AND tenant_id=? AND flow_id=?",
+            (jid, tenant, PREFIX + code),
+        ).first()
+        if old:
+            prev = json.loads(old["payload"])
+            if prev["inputs"] != inputs or prev["revision"] != spec.revision:
+                raise HTTPException(409, "提交编号已用于不同输入")
+        else:
+            prepare = getattr(spec.cls, "prepare_context", None)
+            if prepare:
+                try:
+                    data["supplement"] = prepare(tenant, inputs)
+                except (ValueError, OSError) as exc:
+                    raise HTTPException(
+                        422,
+                        "商机历史档案无法加载，请检查租户、商机、归属、时间及文件格式",
+                    ) from exc
+            if code == "ppvvcc":
+                data.setdefault("supplement", {})
+                data["started_at"] = now()
+                workroom_cycles.prepare(db, tenant, data)
+                data.setdefault("supplement", {}).update(
+                    role_profiles.snapshot(db, tenant, inputs, data["supplement"])
                 )
+            db.execute(
+                """INSERT INTO studio_job(id,tenant_id,flow_id,version,title,status,created,updated,payload)
+            VALUES(?,?,?,?,?,'QUEUED',?,?,?)""",
+                (
+                    jid,
+                    tenant,
+                    PREFIX + code,
+                    spec.meta["version"],
+                    spec.meta["title"],
+                    now(),
+                    now(),
+                    dump(data),
+                ),
+            )
         return {"id": jid}
+
+    from lead_agent import yunke_review
+
+    yunke_review.install(app, tenant, enqueue, get)
 
     @app.get("/api/debug-agents/{code}/runs/{jid}")
     def detail(code: str, jid: str):
@@ -207,6 +237,15 @@ def install(app, tenant):
                         )
                     except ValueError as exc:
                         raise HTTPException(422, str(exc)[:480]) from exc
+                if code == "ppvvcc":
+                    if body.answers[item["id"]].get("action") not in (
+                        "保留草稿",
+                        "资料已变更，停止本轮",
+                    ):
+                        workroom_cycles.check(db, tenant, data)
+                    role_profiles.before_resume(
+                        db, tenant, jid, data, item, body.answers[item["id"]]
+                    )
             data["resume"] = body.answers
             data["decisions"].append(
                 dict(token=body.token, answers=body.answers, at=now())
@@ -309,7 +348,7 @@ def execute(service, row, data, record, persist):
     else:
         if before.created_at or before.values or data.get("checkpoint"):
             raise ValueError("禁止重复启动已有检查点的任务")
-        arg = data["inputs"]
+        arg = {**data["inputs"], **data.get("supplement", {})}
     names = {n["id"]: n["title"] for n in spec.graph["nodes"]}
     started = {}
     checkpoint = None

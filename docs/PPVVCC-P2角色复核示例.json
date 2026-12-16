@@ -1,0 +1,23 @@
+{
+  "opportunity": {
+    "name": "分拣方案评审",
+    "customer_name": "示例客户",
+    "project_type": "long",
+    "stage_key": "recommend_solution"
+  },
+  "primary_contact": {
+    "name": "采购对接人",
+    "id": "20000000-0000-4000-8000-000000000002"
+  },
+  "evidence": [
+    {
+      "source": "wecom",
+      "speaker": "采购对接人",
+      "quote": "我愿意引荐采购负责人。",
+      "locator": "sample-01",
+      "occurred_at": "2026-09-01T12:00:00+08:00",
+      "role": "unknown",
+      "author_contact_id": "20000000-0000-4000-8000-000000000002"
+    }
+  ]
+}

@@ -164,7 +164,7 @@ def describe(cls):
         inputs=inputs,
         outputs=output.model_json_schema() if output else None,
         sample=sample,
-        source=source(cls.build_graph),
+        source=source(getattr(cls, "graph_source", cls.build_graph)),
     )
     if getattr(cls, "examples", None):
         graph["examples"] = [

@@ -344,4 +344,37 @@ INSERT INTO agent_definition(agent_code,title) VALUES ('lead_discovery','企业�
 
 CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY);
 
-INSERT INTO alembic_version(version_num) VALUES ('0006');
+CREATE TABLE pp_role_event (
+	tenant_id VARCHAR(255) NOT NULL,
+	profile_id VARCHAR(64) NOT NULL,
+	revision INTEGER NOT NULL,
+	opportunity_id VARCHAR(36) NOT NULL,
+	customer_id VARCHAR(36) NOT NULL,
+	created VARCHAR(40) NOT NULL,
+	body TEXT NOT NULL,
+	PRIMARY KEY (tenant_id, profile_id, revision)
+);
+CREATE INDEX ix_pp_role_customer ON pp_role_event (tenant_id, customer_id);
+CREATE INDEX ix_pp_role_op ON pp_role_event (tenant_id, opportunity_id);
+
+CREATE TABLE pp_cycle_event (
+	tenant_id VARCHAR(255) NOT NULL,
+	opportunity_id VARCHAR(36) NOT NULL,
+	revision INTEGER NOT NULL,
+	job_id VARCHAR(64) NOT NULL,
+	created VARCHAR(40) NOT NULL,
+	summary TEXT NOT NULL,
+	body TEXT NOT NULL,
+	PRIMARY KEY (tenant_id, opportunity_id, revision)
+);
+
+CREATE TABLE pp_yunke_head (
+	tenant_id VARCHAR(255) NOT NULL,
+	opportunity_id VARCHAR(36) NOT NULL,
+	revision INTEGER NOT NULL,
+	job_id VARCHAR(64) NOT NULL,
+	body TEXT NOT NULL,
+	PRIMARY KEY (tenant_id, opportunity_id)
+);
+
+INSERT INTO alembic_version(version_num) VALUES ('0009');

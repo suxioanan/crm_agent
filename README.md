@@ -1,5 +1,9 @@
 # CRM Agent · LangGraph 本地工作台
 
+运行模式由 `IS_MOCK` 控制。默认 `true` 保留本地工作台和业务模拟，`false` 仅启动正式推理 API 与 Worker。切换后重启两端。详见 [运行模式与正式推理接口](docs/运行模式与正式推理接口.md)。正式模式支持按线程补证、已确认评分继承和任务 / GAP 动态复检，见 [模拟 Go 客户端](examples/mock_go.py)。以下为本地调试说明。
+
+Web 和 Go 共用 [PPVVCC 核心图](src/lead_agent/workroom_graph.py) 与 LangChain 模型调用。工作台选择 **PPVVCC Agent** 可调试完整业务流程，选择 **PPVVCC · 正式快照调试** 可用单次脱敏请求核对正式推理路径。运行 `python -m pytest tests/test_shared_graph.py` 验证调用参数、节点顺序和结果。
+
 默认打开 Agent 调试列表，可选择 [PPVVCC Agent](docs/PPVVCC本地调试.md)、企业线索发现或报价复核。新增业务图请看 [Agent 自动注册与通用调试](docs/Agent自动注册与通用调试.md)。Python StateGraph 定义业务流程，Worker 执行，React 读取编译图与实际运行记录。升级时请同时重启 API 和全部 Worker。
 
 ## 企业线索发现
@@ -18,7 +22,7 @@ P1/P2 新增发布版子流程、串并行循环、并行分支、知识检索�
 
 工作台首页直接打开“线索编排”。七个核心步骤保持顺序，可加入条件分支、置信度筛选、分数筛选和排名限制，配置抽取提示词、模型策略与搜索上限。草稿允许暂时断线，执行前校验所有分支。测试运行使用样本企业及模拟 CRM。
 
-发布仅影响当前租户后续新任务。Worker 根据任务提交时的快照构建 LangGraph。历史版本可载入为草稿后再发布。升级至 0006 前请先停服务并备份，自动初始化关闭时执行 `lead-agent db-upgrade`。
+发布仅影响当前租户后续新任务。Worker 根据任务提交时的快照构建 LangGraph。历史版本可载入为草稿后再发布。升级至 0009 前请先停服务并备份，自动初始化关闭时执行 `lead-agent db-upgrade`。
 
 日常使用启动两个进程。详细步骤和停止方法见 [启动说明.txt](启动说明.txt)。
 
@@ -124,7 +128,7 @@ MySQL 和 PostgreSQL 的两个脚本在同一数据库执行。SQLite 第一个�
 
 ### 版本管理
 
-[业务表迁移目录](src/lead_agent/migrations/versions) 由 Alembic 管理，初始版本为 0001，当前版本为 0006，版本记录在 alembic_version。
+[业务表迁移目录](src/lead_agent/migrations/versions) 由 Alembic 管理，初始版本为 0001，当前版本为 0009，版本记录在 alembic_version。0007 新增 pp_role_event，承载本地调试的联系人角色版本。0008 新增 pp_cycle_event，按租户与商机保存已确认评分及执行进度。0009 新增 pp_yunke_head，用于云客增量复检。详见 [P5 实测](docs/PPVVCC-P5主攻核实与自动复检-20261216.md) 和 [P4 实测](docs/PPVVCC-P4跨周期复检对比-20261216.md)。
 首次升级会接管原有表，并为旧 SQLite 文件补齐历史字段。基线禁止通过 downgrade 清空已有表，回退请使用备份。
 LangGraph 的服务端版本由 checkpoint_migrations 独立维护，SQLite 由 SqliteSaver 维护。
 后续结构变更应保留历史基线，在 business_schema 中定义目标结构并添加新迁移，评审后同步更新空库脚本。

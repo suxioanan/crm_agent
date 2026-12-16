@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Workflow,
 } from "lucide-react";
+import RoleProfiles from "./RoleProfiles";
 import SchemaForm, { seed } from "./SchemaForm";
 import "./agentDebug.css";
 import { ReviewPanels, Rubric } from "./ReviewPanels";
@@ -213,7 +214,23 @@ function Reply({ run, submit, busy }) {
           {typeof p.value === "string" ? (
             <p>{p.value}</p>
           ) : run.graph.rubric && p.value?.title ? (
-            <ReviewPanels value={p.value} run={run} />
+            <ReviewPanels
+              value={p.value}
+              run={run}
+              chooseContact={
+                p.node === "verify_primary"
+                  ? (person) =>
+                      set((prev) => ({
+                        ...prev,
+                        [p.id]: {
+                          contact: person.id,
+                          name: person.name,
+                          basis: "",
+                        },
+                      }))
+                  : undefined
+              }
+            />
           ) : (
             <Json data={p.value} />
           )}
@@ -382,6 +399,15 @@ export default function AgentDebug({ api, code, back }) {
           </p>
         </div>
         <div className="pp-controls">
+          {code === "ppvvcc" && run?.inputs?.opportunity?.id && (
+            <CycleHistory
+              key={run.id}
+              op={run.inputs.opportunity.id}
+              api={api}
+              openRun={open}
+            />
+          )}
+          {code === "ppvvcc" && <RoleProfiles api={api} openRun={open} />}
           <select
             aria-label="调试记录"
             disabled={busy}
@@ -553,7 +579,9 @@ export default function AgentDebug({ api, code, back }) {
                         </option>
                         {graph.examples.map((v, i) => (
                           <option key={i} value={i + 1}>
-                            {v.opportunity?.name || "案例 " + (i + 1)}
+                            {v.input?.opportunity?.name
+                              ? v.input.opportunity.name + " · " + v.operation
+                              : v.opportunity?.name || "案例 " + (i + 1)}
                           </option>
                         ))}
                       </select>
@@ -613,6 +641,8 @@ export default function AgentDebug({ api, code, back }) {
                                 ? "未确认的草稿"
                                 : "本轮已确认",
                             audit: run.result.result.audit,
+                            verification: run.result.result.verification,
+                            delta: run.result.result.delta,
                             total: run.result.result.total,
                             gaps:
                               run.result.result.status === "draft"
@@ -712,5 +742,67 @@ export default function AgentDebug({ api, code, back }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function CycleHistory({ op, api, openRun }) {
+  const dialog = useRef(null);
+  const [rows, setRows] = useState([]),
+    [message, setMessage] = useState("");
+  async function show() {
+    dialog.current.showModal();
+    setRows([]);
+    setMessage("正在读取…");
+    try {
+      const list = await api("pp-cycles/" + op);
+      setRows(list);
+      setMessage(
+        list.length
+          ? "仅显示最近 100 个状态版本。打开调试可查看该轮最新进度。"
+          : "尚无已确认记录。",
+      );
+    } catch (e) {
+      setMessage(e.message);
+    }
+  }
+  return (
+    <>
+      <button type="button" onClick={show}>
+        周期记录
+      </button>
+      <dialog ref={dialog} className="profile-dialog">
+        <header>
+          <strong>本商机 · 已确认分析与执行进度</strong>
+          <button onClick={() => dialog.current.close()}>关闭</button>
+        </header>
+        <p>{message}</p>
+        {rows.map((r) => (
+          <section className="cos-gap" key={r.revision}>
+            <strong>
+              #{r.revision}　{new Date(r.at).toLocaleString("zh-CN")}　{r.node}
+            </strong>
+            <button
+              onClick={() => {
+                dialog.current.close();
+                openRun(r.job);
+              }}
+            >
+              打开调试
+            </button>
+            <p>
+              {Object.entries(r.scores)
+                .map(([k, v]) => k + " " + (v ?? "空"))
+                .join("　")}
+            </p>
+            {r.gaps.map((g) => (
+              <p key={g.id}>
+                {g.title} · {g.state === "closed" ? "已关闭" : "开放"} ·{" "}
+                {g.plan ? "计划 V" + g.plan : "未建计划"} · {g.task || "未下发"}
+              </p>
+            ))}
+          </section>
+        ))}
+      </dialog>
+    </>
   );
 }

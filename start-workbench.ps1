@@ -22,7 +22,7 @@ try {
     }
     Write-Host "Open http://127.0.0.1:$Port   (Ctrl+C to stop)"
     Write-Host "Run .\.venv\Scripts\lead-agent.exe worker in a second terminal."
-    & $cli serve --host 127.0.0.1 --port $Port
+    & $cli workbench --port $Port
     if ($LASTEXITCODE -ne 0) { throw "Workbench exited with code $LASTEXITCODE" }
 } finally {
     Pop-Location

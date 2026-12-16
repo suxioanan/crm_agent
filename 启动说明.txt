@@ -1,7 +1,41 @@
-﻿CRM Agent 运行手册  |  Windows PowerShell  |  统一执行架构
+﻿CRM Agent 运行手册  |  Windows PowerShell  |  调试与正式推理分离
 项目目录  D:\workspace\crm_agent
 
-一、日常启动只需两个终端
+【先选运行模式】
+    编辑项目根目录 .env.local 中的 IS_MOCK，保存后重启 API 和全部 Worker。
+    IS_MOCK=true   本地调试。保留工作台、P1 至 P5、模拟业务及云客文件接入。
+    IS_MOCK=false  正式推理。仅运行 PPVVCC、任务复检和 GAP 复检，无工作台与本地业务写入。
+    IS_MOCK 只决定业务模式，调试也可以调用真实模型。进程环境变量优先于 .env.local。
+    两端必须使用同样的模式、租户和数据库配置。切换时不会自动迁移或清空历史任务。
+
+【如何对照 Web 和 Go 的推理结果】
+    两端共用 workroom_graph.py 的核心节点和同一套 LangChain 模型调用。
+    IS_MOCK=true 时进入 LangGraph 调试。
+    选 PPVVCC Agent 走 P1～P5 全流程，包括本地档案、人工确认、模拟派单和补证。
+    选 PPVVCC · 正式快照调试，选择 ppvvcc、task_review 或 gap_review 样例，
+    也可点“编辑 JSON”粘贴脱敏的单次 /runs 请求体。不要粘贴令牌或请求头。
+    该入口只写调试库，不读取正式历史。正式跨请求恢复用 IS_MOCK=false 和 examples/mock_go.py。
+    升级后重启 API 和 Worker，旧调试记录如提示版本不符，请新建调试。
+
+【正式推理模式启动与停止】
+    同时配置 LEAD_AGENT_RUN_TENANT、LEAD_AGENT_RUN_TOKEN 和 LEAD_AGENT_LLM_EXTRACTION_ENABLED=true。
+    正式服务使用独立 inference_run 表和 LangGraph 检查点。DB_AUTO_INIT=false 时先在正式模式执行
+    .\.venv\Scripts\lead-agent.exe db-upgrade
+    在项目根目录分别打开两个 PowerShell 终端。
+    终端 A    .\.venv\Scripts\lead-agent.exe serve
+    终端 B    .\.venv\Scripts\lead-agent.exe worker
+    存活检查  http://127.0.0.1:8000/health  应返回 mode=production、is_mock=false。
+    提交推理  POST http://127.0.0.1:8000/runs
+    查询结果  GET  http://127.0.0.1:8000/runs/{run_id}
+    跨请求补证  POST http://127.0.0.1:8000/runs/{上轮run_id}/resume
+    初次分析设置 wait_for_evidence=true，WAITING 后传新授权快照与 result.resume_token。
+    每次补证生成新 run_id，thread_id 不变。已采纳的分数通过 confirmed_history 指定。
+    在独立测试环境中模拟 Go 端，按 docs/运行模式与正式推理接口.md 第 4 节启动后执行
+    .\.venv\Scripts\python.exe examples\mock_go.py
+    分别按 Ctrl+C 停止。正式模式不启动 start-workbench.ps1，不提供首页与 /docs。
+    认证、请求示例和限制详见 docs/运行模式与正式推理接口.md。
+
+一、日常调试只需两个终端（以下工作台说明适用于 IS_MOCK=true）
 ══════════════════════════════════════════════════════════════════════
     终端 A  FastAPI + React 工作台     接口和页面共用 http://127.0.0.1:8000/
     终端 B  Worker                     领取任务、执行工作流、恢复审核、同步 CRM
@@ -26,10 +60,10 @@
 【浏览器】打开
     http://127.0.0.1:8000/          工作台，查看业务运行或新建调试任务
     http://127.0.0.1:8000/docs      Swagger，提交业务任务、查询、审核
-    http://127.0.0.1:8000/health    API 存活检查，正常时返回 {"status":"ok"}
+    http://127.0.0.1:8000/health    API 存活检查，正常时返回 status=ok、mode=debug、is_mock=true
 
 【默认首页 · LangGraph 调试】
-    首次更新请停止旧 API、所有旧 Worker，确保业务库已升级到 0006。新版无需新增表。
+    首次更新请停止旧 API、所有旧 Worker，确保业务库已升级到 0009。P5 新增 pp_yunke_head 待复检批次表。P4 新增 pp_cycle_event 周期记录表。P3 新增 pp_role_event 角色档案表。
     如果页面仍显示旧导航，在终端 A 执行 .\start-workbench.ps1 -Build，浏览器 Ctrl+F5。
     新增 Agent 只需在 src\lead_agent\agents 下编写带 @register_agent 的 Python 类。
     示例见 quote_review.py，完整步骤见 docs\Agent自动注册与通用调试.md。
@@ -39,7 +73,16 @@
     首页是 Agent 调试列表，可搜索名称或编码，查看已发布版本、节点数、调试次数和最近调试时间。
     选择“PPVVCC Agent” V2 → 填写商机、阶段、主攻联系人和已选活动，或选用仓储、采购案例 → 开始调试。
     API 和 Worker 需使用相同模型配置并启用 LEAD_AGENT_LLM_EXTRACTION_ENABLED=true。沟通原文会发送给所配置的模型。
-    P0 升级后为 18 节点。原图未完成的 V2 调试需要用原输入新建。可选填历史活动，与本轮合计最多 50 条。
+    P3 升级后为 26 节点。原图未完成的 V2 调试需要用原输入新建。手动历史与本轮合计最多 50 条。
+    草稿展示证据等级及双轨评分。选择“复核业务角色”后核实或驳回建议。示例输入见 docs/PPVVCC-P2角色复核示例.json。
+    “角色档案”入口位于 PPVVCC 调试页右上方。同商机复用需固定商机 UUID，跨商机还需同一客户 UUID 和稳定联系人或账号映射键。
+    缺主攻关系时，选择“核实主攻联系人”，填入候选人并提供独立依据，重新核对草稿。
+    云客自动复检复用 FastAPI 与 Worker。先确认商机基线，再从本机向 /api/pp-yunke/messages 投递。
+    可选文件接入，在 .env.local 设置 PPVVCC_YUNKE_INBOX 指向专用根目录，重启 Worker。
+    Worker 每 10 秒检查根目录下的租户子目录，处理 *.yunke.json。格式见 docs/PPVVCC本地调试.md。
+    固定商机 UUID，首次用 snapshot 完整清单并确认。下一轮选择 incremental 只交新增或更正，重新发起分析。
+    打开运行后点“周期记录”查看历史，选原 GAP 可继续原任务。任务完成与 GAP 关闭需分别人工确认。
+    按需配置 API 的 PPVVCC_HISTORY_DIR 并启用“读取本商机历史档案”，最多额外补入 100 条。样例在 docs/PPVVCC-P1示例。
     先检查覆盖、身份与冲突。未核实主攻联系人时只能保存或停止。无业务阻碍时确认后直接结束。
     查看评分理由与引用 → 确认当前快照 → 选择主 GAP → 修订计划并确认下发 → 提交执行反馈和成果证据。
     任务验收及 GAP 关闭需分别复检、分别人工确认。缺证时按页面原因补充，未消除的差距可保留开放。
@@ -230,10 +273,13 @@ PowerShell 禁止运行脚本时，可使用相应的 exe 命令，无需修改�
     DB_AUTO_INIT=false   常规启动仅校验版本和表结构，需提前手动初始化。
     切库前先停 API 和 Worker，备份旧库。切换配置不会自动迁移历史数据。
 
-从 0001 至 0005 升级到 0006
+从 0001 至 0008 升级到 0009
     停止旧进程并备份业务库和检查点。旧环境先按附录 A 更新依赖。
     0002 新增 agent_definition、agent_run、agent_node_run、agent_model_call、
     agent_run_event、agent_prompt_version。已有业务任务登记为 legacy，无历史节点快照。
+    0009 新增 pp_yunke_head，保存本租户各商机的待复检消息与版本。
+    0008 新增 pp_cycle_event，保存已确认周期与任务进度。已有业务库只做迁移，不重新导入初始化 SQL。
+    0007 新增 pp_role_event，按租户保存角色建议、核实、变更和撤销版本。不会将旧任务的推断批量转正。
     0006 新增 studio_step（节点轨迹）、studio_evaluation（评测摘要）和队列索引。升级保留历史轨迹并回填评测摘要，请预留扫描时间。
     0005 新增 studio_asset（版本资源）、studio_usage（模型调用台账）。
     0004 新增 studio_job，保存通用工作流任务、各节点输入输出、审批和运行快照。

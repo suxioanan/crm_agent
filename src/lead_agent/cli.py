@@ -27,6 +27,17 @@ def db_upgrade():
     from dataclasses import replace
 
     settings = RuntimeSettings.from_env()
+    if not settings.is_mock:
+        from lead_agent.production import RunStore
+
+        store = RunStore(
+            settings.storage()[0], replace(settings.db_options, auto_init=True)
+        )
+        with store.saver():
+            pass
+        store.engine.dispose()
+        typer.echo("Production inference_run and checkpoints ready")
+        return
     db, checkpoint = settings.storage()
     repo = AgentRepository(db, replace(settings.db_options, auto_init=True))
     try:
@@ -39,6 +50,8 @@ def db_upgrade():
 # 兼容旧入口，复用同一个 API。仍需单独启动 Worker。
 @app.command()
 def workbench(port: int | None = typer.Option(None, min=1, max=65535)):
+    if not RuntimeSettings.from_env().is_mock:
+        raise typer.BadParameter("workbench 仅限 IS_MOCK=true")
     serve(db=None, checkpoint=None, host="127.0.0.1", port=port)
 
 
@@ -98,6 +111,17 @@ def serve(
     port: int | None = typer.Option(None, min=1, max=65535),
 ) -> None:
     settings = RuntimeSettings.from_env()
+    if not settings.is_mock:
+        from lead_agent.production import create_runtime
+
+        if checkpoint is not None:
+            raise typer.BadParameter("production 使用独立执行队列，不使用调试检查点")
+        uvicorn.run(
+            create_runtime(settings, db),
+            host=host or settings.host,
+            port=port or settings.port,
+        )
+        return
     uvicorn.run(
         create_app(
             *settings.storage(db, checkpoint),
@@ -140,6 +164,8 @@ def demo(
     checkpoint: Path | None = typer.Option(None),
 ) -> None:
     settings = RuntimeSettings.from_env()
+    if not settings.is_mock:
+        raise typer.BadParameter("demo 仅限 IS_MOCK=true")
     db, checkpoint = settings.storage(db, checkpoint)
     repository = AgentRepository(db, settings.db_options)
     with open_checkpointer(
@@ -172,6 +198,13 @@ def worker(
     poll_seconds: float | None = typer.Option(None, min=0.1),
 ) -> None:
     settings = RuntimeSettings.from_env()
+    if not settings.is_mock:
+        from lead_agent.production import run_worker
+
+        if checkpoint is not None:
+            raise typer.BadParameter("production 不使用调试检查点")
+        run_worker(settings, db, once, poll_seconds or settings.worker_poll_seconds)
+        return
     db, checkpoint = settings.storage(db, checkpoint)
     poll_seconds = poll_seconds or settings.worker_poll_seconds
     typer.echo("[Worker] 正在连接业务库并检查工作流检查点…", err=True)
@@ -193,24 +226,40 @@ def worker(
         worker_logger.addHandler(handler)
         worker_logger.setLevel(logging.INFO)
         try:
-            mode = "单轮执行" if once else f"空闲时每 {poll_seconds:g} 秒轮询，按 Ctrl+C 停止"
-            typer.echo(f"[Worker] 已就绪 · 数据库 {repository.engine.name} · {mode}", err=True)
+            mode = (
+                "单轮执行"
+                if once
+                else f"空闲时每 {poll_seconds:g} 秒轮询，按 Ctrl+C 停止"
+            )
+            typer.echo(
+                f"[Worker] 已就绪 · 数据库 {repository.engine.name} · {mode}", err=True
+            )
+            from lead_agent.yunke_review import Inbox
+
+            inbox = Inbox(settings)
             next_notice = 0.0
             while True:
+                inbox.poll(worker_logger)
                 from lead_agent.flow_jobs import process_one
+
                 studio_count = 0
                 while studio_count < (100 if once else 1) and process_one(service):
                     studio_count += 1
                 if studio_count:
-                    typer.echo(f"[Worker] 图任务已处理 {studio_count} 次",err=True)
+                    typer.echo(f"[Worker] 图任务已处理 {studio_count} 次", err=True)
                 results = service.drain_task_queue(limit=100)
                 crm_processed = service.drain_crm_commands(limit=100)
                 for result in results:
                     print(json.dumps(result, ensure_ascii=False), flush=True)
                 if crm_processed:
-                    typer.echo(f"[Worker] 本轮处理了 {crm_processed} 条 CRM 命令", err=True)
+                    typer.echo(
+                        f"[Worker] 本轮处理了 {crm_processed} 条 CRM 命令", err=True
+                    )
                 if once:
-                    typer.echo(f"[Worker] 本轮结束，处理任务 {len(results)} 条，CRM 命令 {crm_processed} 条", err=True)
+                    typer.echo(
+                        f"[Worker] 本轮结束，处理任务 {len(results)} 条，CRM 命令 {crm_processed} 条",
+                        err=True,
+                    )
                     return
                 if studio_count or results or crm_processed:
                     next_notice = 0.0
@@ -218,7 +267,10 @@ def worker(
                 # 首轮空闲立即提示，后续每分钟报告一次，避免轮询日志刷屏。
                 now = time.monotonic()
                 if now >= next_notice:
-                    typer.echo(f"[{time.strftime('%H:%M:%S')}] [Worker] 轮询正常，正在等待新任务…", err=True)
+                    typer.echo(
+                        f"[{time.strftime('%H:%M:%S')}] [Worker] 轮询正常，正在等待新任务…",
+                        err=True,
+                    )
                     next_notice = now + 60
                 time.sleep(poll_seconds)
         finally:

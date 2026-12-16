@@ -440,6 +440,42 @@ def business_schema(server: bool) -> MetaData:
         Column("detail", BODY, nullable=False),
         **OPTIONS,
     )
+    Table(
+        "pp_yunke_head",
+        meta,
+        Column("tenant_id", String(255), primary_key=True),
+        Column("opportunity_id", String(36), primary_key=True),
+        Column("revision", Integer, nullable=False),
+        Column("job_id", String(64), nullable=False),
+        Column("body", BODY, nullable=False),
+        **OPTIONS,
+    )
+    Table(
+        "pp_cycle_event",
+        meta,
+        Column("tenant_id", String(255), primary_key=True),
+        Column("opportunity_id", String(36), primary_key=True),
+        Column("revision", Integer, primary_key=True),
+        Column("job_id", String(64), nullable=False),
+        Column("created", String(40), nullable=False),
+        Column("summary", BODY, nullable=False),
+        Column("body", BODY, nullable=False),
+        **OPTIONS,
+    )
+    profiles = Table(
+        "pp_role_event",
+        meta,
+        Column("tenant_id", String(255), primary_key=True),
+        Column("profile_id", String(64), primary_key=True),
+        Column("revision", Integer, primary_key=True),
+        Column("opportunity_id", String(36), nullable=False),
+        Column("customer_id", String(36), nullable=False),
+        Column("created", String(40), nullable=False),
+        Column("body", BODY, nullable=False),
+        **OPTIONS,
+    )
+    Index("ix_pp_role_op", profiles.c.tenant_id, profiles.c.opportunity_id)
+    Index("ix_pp_role_customer", profiles.c.tenant_id, profiles.c.customer_id)
     for table, cols in [
         ("studio_job", ("status", "created", "id")),
         ("studio_job", ("status", "updated")),
