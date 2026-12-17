@@ -150,8 +150,17 @@ def test_workroom(tmp_path):
         plan["criteria"] = "收到邮件"
         reply("plan_edit", action="确认并下发", **plan)
         assert data["state"]["task"]["source_revision"] == 2
+        reply("feedback_form", invalid=True, choice="暂缓")
+        reply("feedback_form", invalid=True, choice="未完成", note=" ")
         reply("feedback_form", choice="未完成", note="待回复")
-        reply("feedback_form", choice="取得成果", note="已有回复")
+        reply("feedback_form", choice="取得成果")
+        schema = data["pending"][0]["schema"]["properties"]["evidence"]["items"]
+        assert (
+            schema["properties"]["project_name"]["default"]
+            == case["opportunity"]["name"]
+        )
+        assert schema["properties"]["version"]["x-advanced"]
+        assert schema["properties"]["source"]["x-explicit"]
         reply("evidence_form", invalid=True, evidence=[{**fact, "version": 2}])
         reply(
             "evidence_form",
@@ -161,6 +170,13 @@ def test_workroom(tmp_path):
         reply("evidence_form", evidence=[{**fact, "id": str(uuid4()), "role": "sales"}])
         reply("task_confirm", invalid=True, action="确认任务完成")
         reply("task_confirm", action="补充证据")
+        keep = data["pending"][0]["schema"]["properties"]["evidence"]
+        assert keep["x-preserve"]["key"] == "id"
+        reply(
+            "evidence_form",
+            invalid=True,
+            evidence=[{**keep["default"][0], "quote": "改写原文"}],
+        )
         reply("evidence_form", evidence=[fact])
         reply("task_confirm", action="确认任务完成")
         assert data["state"]["task"]["state"] == "done"
@@ -181,3 +197,24 @@ def test_workroom(tmp_path):
             "gap_review",
             "gap_review",
         ]
+
+
+def test_evidence_contact_presets():
+    from lead_agent.agents.ppvvcc import evidence_schema
+
+    cid = str(uuid4())
+    op = {"name": "项目A", "customer_name": "客户", "id": str(uuid4())}
+    primary = dict(id=cid, name="王经理", verified=True)
+    row = dict(id="e1", role="supporter", author_contact_id=cid)
+    state = dict(
+        context=dict(primary_contact=primary, opportunity=op, evidence=[row]),
+        opportunity=op,
+        primary_contact=primary,
+        contact_review=dict(candidates=[]),
+        trust={"E1": {"evidence_id": "e1", "level": "A"}},
+    )
+    preset = evidence_schema(state)["x-presets"][0]["values"]
+    assert preset["author_contact_id"] == cid and preset["role"] == "supporter"
+    assert "quote" not in preset and "occurred_at" not in preset
+    state["context"]["evidence"].append({**row, "id": "e2", "role": "power_supporter"})
+    assert evidence_schema(state)["x-presets"][0]["values"]["role"] == "unknown"

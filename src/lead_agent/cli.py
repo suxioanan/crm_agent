@@ -28,7 +28,7 @@ def db_upgrade():
 
     settings = RuntimeSettings.from_env()
     if not settings.is_mock:
-        from lead_agent.production import RunStore
+        from lead_agent.agents.ppvvcc.adapters.runtime import RunStore
 
         store = RunStore(
             settings.storage()[0], replace(settings.db_options, auto_init=True)
@@ -62,7 +62,7 @@ def export_graph(
 ):
     from tempfile import TemporaryDirectory
 
-    from lead_agent.graph import build_discovery_graph
+    from lead_agent.agents.lead_discovery.graph import build_discovery_graph
 
     with TemporaryDirectory() as tmp:
         repository = AgentRepository(Path(tmp) / "diagram.sqlite")
@@ -71,7 +71,7 @@ def export_graph(
         diagram = structure.draw_mermaid()
         repository.engine.dispose()
     if output.suffix.lower() == ".html":
-        from lead_agent.diagram import render_html
+        from lead_agent.agents.lead_discovery.diagram import render_html
 
         diagram = render_html(structure, diagram)
     elif output.suffix.lower() == ".md":
@@ -112,7 +112,7 @@ def serve(
 ) -> None:
     settings = RuntimeSettings.from_env()
     if not settings.is_mock:
-        from lead_agent.production import create_runtime
+        from lead_agent.agents.ppvvcc.adapters.runtime import create_runtime
 
         if checkpoint is not None:
             raise typer.BadParameter("production 使用独立执行队列，不使用调试检查点")
@@ -199,7 +199,7 @@ def worker(
 ) -> None:
     settings = RuntimeSettings.from_env()
     if not settings.is_mock:
-        from lead_agent.production import run_worker
+        from lead_agent.agents.ppvvcc.adapters.runtime import run_worker
 
         if checkpoint is not None:
             raise typer.BadParameter("production 不使用调试检查点")
@@ -234,7 +234,7 @@ def worker(
             typer.echo(
                 f"[Worker] 已就绪 · 数据库 {repository.engine.name} · {mode}", err=True
             )
-            from lead_agent.yunke_review import Inbox
+            from lead_agent.agents.ppvvcc.adapters.yunke import Inbox
 
             inbox = Inbox(settings)
             next_notice = 0.0

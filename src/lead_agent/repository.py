@@ -10,6 +10,13 @@ from uuid import uuid4
 
 from sqlalchemy.engine import RowMapping
 
+from lead_agent.agents.lead_discovery.schemas import (
+    LeadCandidate,
+    ReviewDecision,
+    TargetProfile,
+    TaskStatus,
+)
+from lead_agent.agents.lead_discovery.workflows import bind
 from lead_agent.database import (
     Database,
     DatabaseOptions,
@@ -17,9 +24,7 @@ from lead_agent.database import (
     business_engine,
     initialize_schema,
 )
-from lead_agent.models import LeadCandidate, ReviewDecision, TargetProfile, TaskStatus
 from lead_agent.runs import append_event
-from lead_agent.workflows import bind
 
 
 # 任务已收到取消指令，通知上层停止后续节点。

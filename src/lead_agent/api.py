@@ -10,11 +10,14 @@ from uuid import uuid4
 from fastapi import FastAPI, Header, HTTPException, Query, Request, status
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
+from lead_agent.agents.lead_discovery.adapters.providers import (
+    CandidateSource,
+    CrmAdapter,
+)
+from lead_agent.agents.lead_discovery.schemas import TargetProfile
 from lead_agent.database import Database, DatabaseOptions, open_checkpointer
 from lead_agent.llm import ModelProvider
-from lead_agent.models import TargetProfile
 from lead_agent.observability import log_event
-from lead_agent.providers import CandidateSource, CrmAdapter
 from lead_agent.repository import (
     DEBUG_PREFIX,
     AgentRepository,
@@ -118,7 +121,7 @@ def create_app(
     use_configured_storage = db_path is None and checkpoint_path is None
     settings = RuntimeSettings.from_env(read_storage=use_configured_storage)
     if not settings.is_mock:
-        from lead_agent.production import create_runtime
+        from lead_agent.agents.ppvvcc.adapters.runtime import create_runtime
 
         if db_path is None and not use_configured_storage:
             raise ValueError("production 需要执行数据库")

@@ -16,11 +16,11 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, ConfigDict, Field
 
+from lead_agent.agents.lead_discovery.workflows import Flow
 from lead_agent.flow_extensions import install as install_extensions
 from lead_agent.flow_extensions import model_call
 from lead_agent.llm import ModelProviderError
 from lead_agent.service import GRAPH_REGISTRY
-from lead_agent.workflows import Flow
 
 REF = re.compile(r"\$\{([^{}]+)\}")
 KEY = r"^[a-z][a-z0-9_]{0,39}$"

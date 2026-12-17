@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+from lead_agent.agents.lead_discovery.schemas import ExtractedCandidateFacts
 from lead_agent.llm import ModelProvider
-from lead_agent.models import ExtractedCandidateFacts
 
 
 # 单条离线评测样本，把输入资料与人工预期配对。

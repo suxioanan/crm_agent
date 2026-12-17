@@ -2,7 +2,9 @@
 
 运行模式由 `IS_MOCK` 控制。默认 `true` 保留本地工作台和业务模拟，`false` 仅启动正式推理 API 与 Worker。切换后重启两端。详见 [运行模式与正式推理接口](docs/运行模式与正式推理接口.md)。正式模式支持按线程补证、已确认评分继承和任务 / GAP 动态复检，见 [模拟 Go 客户端](examples/mock_go.py)。以下为本地调试说明。
 
-Web 和 Go 共用 [PPVVCC 核心图](src/lead_agent/workroom_graph.py) 与 LangChain 模型调用。工作台选择 **PPVVCC Agent** 可调试完整业务流程，选择 **PPVVCC · 正式快照调试** 可用单次脱敏请求核对正式推理路径。运行 `python -m pytest tests/test_shared_graph.py` 验证调用参数、节点顺序和结果。
+Web 和 Go 共用 [PPVVCC 核心图](src/lead_agent/agents/ppvvcc/graph.py) 与 LangChain 模型调用。工作台选择 **PPVVCC Agent** 可调试完整业务流程，选择 **PPVVCC · 正式快照调试** 可用单次脱敏请求核对正式推理路径。运行 `python -m pytest tests/test_shared_graph.py` 验证调用参数、节点顺序和结果。
+
+[Agent 分包与多人开发指南](docs/Agent自动注册与通用调试.md)
 
 默认打开 Agent 调试列表，可选择 [PPVVCC Agent](docs/PPVVCC本地调试.md)、企业线索发现或报价复核。新增业务图请看 [Agent 自动注册与通用调试](docs/Agent自动注册与通用调试.md)。Python StateGraph 定义业务流程，Worker 执行，React 读取编译图与实际运行记录。升级时请同时重启 API 和全部 Worker。
 
@@ -188,7 +190,7 @@ HTML 按当前单主线布局展示，业务说明由 `diagram.py` 的 NOTES 维
 Studio 仅使用内置企业样本与 `build/studio/samples.sqlite`，由调试服务器管理检查点，默认关闭远程追踪。
 恢复值模拟业务服务发出的放行信号，不替代正式审核，不同步 CRM。请只提交模拟数据。
 正式任务请用 API 和 Worker，二者使用上方配置的数据库。Studio 中的调试线程与正式任务互相隔离。
-Studio 只调试内置图。本地工作台可视化编排的规则由 `src/lead_agent/workflows.py` 校验，新增业务节点类型需在 Python 中实现并注册。
+Studio 只调试内置图。本地工作台可视化编排的规则由 `src/lead_agent/agents/lead_discovery/workflows.py` 校验，新增业务节点类型需在 Python 中实现并注册。
 
 ### 回归验证
 
@@ -279,12 +281,12 @@ checkpoint 会被拒绝恢复。补充信息通过公司域名和请求字段创
 | 顺序 | 文件                                                         | 重点                |
 | ---- | ------------------------------------------------------------ | ------------------- |
 | 1    | [settings.py](D:/workspace/crm_agent/src/lead_agent/settings.py) | 项目配置            |
-| 2    | [models.py](D:/workspace/crm_agent/src/lead_agent/models.py) | DTO、实体、状态定义 |
+| 2    | [schemas.py](D:/workspace/crm_agent/src/lead_agent/agents/lead_discovery/schemas.py) | DTO、实体、状态定义 |
 | 3    | [api.py](D:/workspace/crm_agent/src/lead_agent/api.py)       | Controller 接口     |
 | 4    | [service.py](D:/workspace/crm_agent/src/lead_agent/service.py) | 业务调度            |
-| 5    | [graph.py](D:/workspace/crm_agent/src/lead_agent/graph.py)   | LangGraph 核心编排  |
+| 5    | [graph.py](D:/workspace/crm_agent/src/lead_agent/agents/lead_discovery/graph.py)   | LangGraph 核心编排  |
 | 6    | [llm.py](D:/workspace/crm_agent/src/lead_agent/llm.py)       | LangChain 模型调用  |
-| 7    | [tools.py](D:/workspace/crm_agent/src/lead_agent/tools.py)   | Tool 工具封装       |
+| 7    | [tools.py](D:/workspace/crm_agent/src/lead_agent/agents/lead_discovery/tools.py)   | Tool 工具封装       |
 | 8    | [repository.py](D:/workspace/crm_agent/src/lead_agent/repository.py) | 数据持久化和事务    |
 
 ## 当前边界

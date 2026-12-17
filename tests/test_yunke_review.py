@@ -49,6 +49,20 @@ def test_late_contact_and_manual(tmp_path):
         assert start(c, x)["state"]["audit"]["holds"]
 
 
+def test_unverified_contact_can_finish_as_draft(tmp_path):
+    x = case()
+    x["primary_contact"] = dict(name="未核实", verified=False)
+    with client(tmp_path) as c:
+        pending = reply(c, start(c, x), dict(action="核实主攻联系人"))
+        assert pending["pending"][0]["schema"]["x-exit"] == "保留草稿"
+        reply(c, pending, dict(action="保留草稿", basis="不可混入"), 422)
+        reply(c, pending, {}, 422)
+        done = reply(c, pending, dict(action="保留草稿"))
+        assert done["status"] == "COMPLETED"
+        assert done["result"]["result"]["status"] == "draft"
+        assert not done["state"]["context"]["primary_contact"]["verified"]
+
+
 def test_yunke_pending_and_corrections(tmp_path):
     x = case()
     op = x["opportunity"]["id"]

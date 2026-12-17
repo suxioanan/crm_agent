@@ -387,6 +387,13 @@ export function ReviewPanels({ value: v, run, chooseContact }) {
       {v.contact_review && (
         <section className="cos-gap">
           <strong>主攻核查 · {v.contact_review.reason}</strong>
+          {chooseContact && v.as_of && <p>分析截止时间　{v.as_of}</p>}
+          {chooseContact &&
+            v.contact_review.candidates.some((c) => c.later) && (
+              <p>
+                截止日后登记的关系仅供查询。若缺少截止日当时的独立依据，请保留草稿。
+              </p>
+            )}
           {v.contact_review.basis && <p>{v.contact_review.basis}</p>}
           {v.contact_review.candidates.map((c) => (
             <details key={c.id}>
@@ -403,7 +410,7 @@ export function ReviewPanels({ value: v, run, chooseContact }) {
                 {c.later ? " · 截止日后登记" : ""}
               </summary>
               <p>{c.id}</p>
-              {chooseContact && (
+              {chooseContact && !c.later && (
                 <button type="button" onClick={() => chooseContact(c)}>
                   填入此候选人
                 </button>
@@ -420,7 +427,12 @@ export function ReviewPanels({ value: v, run, chooseContact }) {
       )}
       {v.delta && <CycleDelta d={v.delta} />}
       <Verification v={v.verification} run={run} />
-      {v.contact && <p>主攻联系人　{v.contact.name}</p>}
+      {v.contact && (
+        <p>
+          {v.contact.verified === false ? "待核实联系人" : "主攻联系人"}　
+          {v.contact.name}
+        </p>
+      )}
       <EvidenceAudit audit={v.audit} run={run} />
       {v.review?.outcome && (
         <section className="cos-gap">
@@ -457,11 +469,22 @@ export function ReviewPanels({ value: v, run, chooseContact }) {
           <p>任务通过条件　{v.task.snapshot.criteria}</p>
         </div>
       )}
+      {v.prior_note && v.prior_note !== v.review?.summary && (
+        <p>上次反馈　{v.prior_note}</p>
+      )}
+      {v.review?.verified_dates &&
+        Object.entries(v.review.verified_dates).map(([event, dates]) => (
+          <p key={event}>
+            {event}日期　{dates.map((d) => d.normalized).join("、")}
+          </p>
+        ))}
       {v.evidence?.map((e) => (
         <blockquote key={e.id}>
           {e.speaker}　{e.quote}
           <small>
-            {e.source} · {e.occurred_at}
+            {e.source} · {e.occurred_at} ·{" "}
+            {{ sales: "销售", unknown: "未核实" }[e.role] || roleName(e.role)} ·
+            V{e.version}
           </small>
         </blockquote>
       ))}

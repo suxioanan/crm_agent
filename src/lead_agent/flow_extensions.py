@@ -70,6 +70,7 @@ def retrieve(c, ctx):
 
 
 def prepare(db, tenant, key, flow, external=False, default=False):
+    from lead_agent.agents.lead_discovery.workflows import initial
     from lead_agent.flow_engine import (
         Definition,
         agent_options,
@@ -77,7 +78,6 @@ def prepare(db, tenant, key, flow, external=False, default=False):
         restore_definition,
         validate,
     )
-    from lead_agent.workflows import initial
 
     assets, children, agents = {}, {}, {}
     available = agent_options(db)

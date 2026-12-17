@@ -234,6 +234,21 @@ function Reply({ run, submit, busy }) {
           ) : (
             <Json data={p.value} />
           )}
+          {p.schema?.["x-exit"] && run.pending.length === 1 && (
+            <button
+              type="button"
+              className="ag-exit"
+              disabled={busy || !run.compatible}
+              onClick={() =>
+                submit({
+                  answers: { [p.id]: { action: p.schema["x-exit"] } },
+                  token: run.token,
+                })
+              }
+            >
+              {p.schema["x-exit"]}（不提交本页填写内容）
+            </button>
+          )}
           <SchemaForm
             schema={p.schema || { type: "string" }}
             value={answers[p.id]}

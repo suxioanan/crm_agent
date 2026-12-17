@@ -1,4 +1,12 @@
 import React, { useState } from "react";
+import {
+  localStamp,
+  offsetAt,
+  temporalParts,
+  temporalValue,
+  numberLimits,
+  widget,
+} from "./schemaFields";
 
 // 折叠本地 Pydantic 引用。多种可能的数据结构由 JSON 编辑器兜底。
 function resolve(root, s) {
@@ -13,7 +21,7 @@ function initial(root, s, depth = 0) {
   if ("default" in s) return s.default;
   s = resolve(root, s);
   if ("const" in s) return s.const;
-  if (s.enum) return s.enum[0];
+  if (s.enum) return s["x-explicit"] ? undefined : s.enum[0];
   if (s.type === "boolean") return false;
   if (s.type === "array")
     return Array.from({ length: Math.min(s.minItems || 0, 10) }, () =>
@@ -22,11 +30,153 @@ function initial(root, s, depth = 0) {
   if (s.properties)
     return Object.fromEntries(
       Object.entries(s.properties)
-        .filter(([k, v]) => s.required?.includes(k) || "default" in v)
+        .filter(
+          ([k, v]) =>
+            (s.required ?? s.else?.required)?.includes(k) || "default" in v,
+        )
         .map(([k, v]) => [k, initial(root, v, depth + 1)]),
     );
   return s.type === "string" ? "" : undefined;
 }
+function TemporalField({ kind, schema, props, value, change }) {
+  const { wall, zone } = temporalParts(kind, value);
+  const isStamp = kind === "date-time";
+  const naive = schema["x-timezone"] === "naive";
+  const [error, setError] = useState("");
+  const picker = React.useRef(null);
+  function update(input) {
+    try {
+      const next = temporalValue(kind, input.value, zone, naive);
+      input.setCustomValidity("");
+      setError("");
+      change(
+        !next && !props.required && !input.validity.badInput ? undefined : next,
+      );
+    } catch (e) {
+      input.setCustomValidity(e.message);
+      setError(e.message);
+    }
+  }
+  const offset = zone === "Z" ? "+00:00" : zone;
+  return (
+    <div className="ag-temporal">
+      <input
+        {...props}
+        ref={picker}
+        type={isStamp ? "datetime-local" : kind}
+        step={kind === "date" ? 1 : "any"}
+        value={wall}
+        onChange={(e) => update(e.currentTarget)}
+      />
+      <div className="ag-time-help">
+        <small>
+          {isStamp && !naive
+            ? offset
+              ? "UTC" + offset
+              : "浏览器本地时区 · " +
+                Intl.DateTimeFormat().resolvedOptions().timeZone
+            : offset
+              ? "UTC" + offset
+              : ""}
+        </small>
+        <button
+          type="button"
+          onClick={() => {
+            const d = new Date();
+            const stamp = localStamp(d);
+            picker.current.setCustomValidity("");
+            setError("");
+            if (kind === "date") change(stamp.slice(0, 10));
+            else if (kind === "time")
+              change(stamp.slice(11) + (zone ? offsetAt(d) : ""));
+            else change(stamp + (naive ? "" : offsetAt(d)));
+          }}
+        >
+          {kind === "date" ? "今天" : "当前时间"}
+        </button>
+      </div>
+      {error && <small role="alert">{error}</small>}
+    </div>
+  );
+}
+
+function ObjectFields({ root, s, value, change, depth }) {
+  const visible = (prop, data) =>
+    Object.entries(prop["x-show-if"] || {}).every(([key, allowed]) =>
+      allowed.includes(data?.[key]),
+    );
+  const update = (key, prop, next) => {
+    const patch = prop["x-fill"]?.[next] || s["x-clear-on-edit"]?.[key];
+    const merged = { ...value, ...patch, [key]: next };
+    for (const [name, field] of Object.entries(s.properties)) {
+      if (
+        field["x-show-if"] &&
+        visible(field, value) &&
+        !visible(field, merged) &&
+        !Object.hasOwn(field, "default")
+      )
+        delete merged[name];
+    }
+    change(merged);
+  };
+  const fields = [],
+    more = [];
+  for (const [k, v] of Object.entries(s.properties)) {
+    if (!visible(v, value)) continue;
+    const choices = v["x-options"];
+    const options = choices?.values?.[value?.[choices.field]];
+    const field = (
+      <Field
+        key={k}
+        root={root}
+        name={k}
+        schema={options ? { ...v, enum: options } : v}
+        value={value?.[k]}
+        required={
+          !!(s.required ?? s.else?.required)?.includes(k) ||
+          !!v["x-required-visible"]
+        }
+        depth={depth + 1}
+        change={(x) => update(k, v, x)}
+      />
+    );
+    (v["x-advanced"] ? more : fields).push(field);
+  }
+  return (
+    <>
+      {s["x-presets"]?.length > 0 && (
+        <label>
+          {s["x-preset-title"] || "快速填入"}
+          <select
+            value=""
+            onChange={(e) => {
+              if (e.target.value)
+                change({
+                  ...value,
+                  ...s["x-presets"][Number(e.target.value)].values,
+                });
+            }}
+          >
+            <option value="">选择后填入对应字段，也可手填</option>
+            {s["x-presets"].map((preset, i) => (
+              <option key={i} value={i}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {fields}
+      {more.length > 0 && (
+        <details className="ag-more">
+          <summary>更多字段（{more.length}）</summary>
+          {more}
+        </details>
+      )}
+    </>
+  );
+}
+
 function Field({
   root,
   schema,
@@ -45,6 +195,9 @@ function Field({
     </span>
   );
   const props = { required, "aria-label": title };
+  const kind = widget(s);
+  const placeholder = s["x-placeholder"] ?? s.examples?.[0] ?? "";
+  if (kind === "hidden") return null;
   if (
     depth > 8 ||
     s.oneOf ||
@@ -80,65 +233,75 @@ function Field({
       </button>
     );
   let content;
-  if (s.enum)
+  if ("const" in s)
+    content = <input {...props} readOnly value={String(s.const)} />;
+  else if (s.enum)
     content = (
       <select
         {...props}
-        value={s.enum.indexOf(value)}
+        value={s.enum.includes(value) ? s.enum.indexOf(value) : ""}
         onChange={(e) => change(s.enum[Number(e.target.value)])}
       >
-        <option value="-1" disabled>
+        <option value="" disabled>
           请选择
         </option>
         {s.enum.map((v, i) => (
           <option key={i} value={i}>
-            {String(v)}
+            {s["x-enum-labels"]?.[v] ?? String(v)}
           </option>
         ))}
       </select>
     );
   else if (s.properties)
-    content = Object.entries(s.properties)
-      .filter(
-        ([k]) =>
-          !["can_correct", "active"].includes(k) ||
-          !s.properties.statement_kind,
-      )
-      .map(([k, v]) => (
-        <Field
-          key={k}
-          root={root}
-          name={k}
-          schema={v}
-          value={value?.[k]}
-          required={!!s.required?.includes(k)}
-          depth={depth + 1}
-          change={(x) => change({ ...value, [k]: x })}
-        />
-      ));
+    content = <ObjectFields {...{ root, s, value, change, depth }} />;
   else if (s.type === "array") {
     const rows = Array.isArray(value) ? value : [];
     content = (
       <>
-        {rows.map((item, i) => (
-          <div className="ag-item" key={i}>
-            <button
-              type="button"
-              disabled={rows.length <= (s.minItems || 0)}
-              onClick={() => change(rows.filter((_, j) => j !== i))}
-            >
-              移除第 {i + 1} 项
-            </button>
-            <Field
-              root={root}
-              schema={s.items || {}}
-              value={item}
-              name={"第 " + (i + 1) + " 项"}
-              depth={depth + 1}
-              change={(x) => change(rows.map((v, j) => (j === i ? x : v)))}
-            />
-          </div>
-        ))}
+        {rows.map((item, i) => {
+          const keep = s["x-preserve"];
+          const locked =
+            keep &&
+            item?.[keep.key] &&
+            s.default?.some((row) => row[keep.key] === item[keep.key]);
+          const replace = locked && rows.length <= (s.minItems || 0);
+          return (
+            <div className="ag-item" key={locked ? item[keep.key] : i}>
+              <button
+                type="button"
+                disabled={!locked && rows.length <= (s.minItems || 0)}
+                onClick={() =>
+                  change(
+                    replace
+                      ? rows.map((v, j) =>
+                          i === j ? initial(root, s.items) : v,
+                        )
+                      : rows.filter((_, j) => j !== i),
+                  )
+                }
+              >
+                {replace ? "移除并重新填写" : "移除第 " + (i + 1) + " 项"}
+              </button>
+              {locked ? (
+                <div className="ag-preserved">
+                  <b>已提交 · 第 {i + 1} 项</b>
+                  {keep.fields.map((k) => (
+                    <p key={k}>{item[k]}</p>
+                  ))}
+                </div>
+              ) : (
+                <Field
+                  root={root}
+                  schema={s.items || {}}
+                  value={item}
+                  name={"第 " + (i + 1) + " 项"}
+                  depth={depth + 1}
+                  change={(x) => change(rows.map((v, j) => (j === i ? x : v)))}
+                />
+              )}
+            </div>
+          );
+        })}
         <button
           type="button"
           disabled={rows.length >= s.maxItems}
@@ -159,25 +322,31 @@ function Field({
         <option value="false">否</option>
       </select>
     );
+  else if (["date", "date-time", "time"].includes(kind))
+    content = <TemporalField {...{ kind, schema: s, props, value, change }} />;
   else if (s.type === "number" || s.type === "integer")
     content = (
       <input
         {...props}
         type="number"
-        step={s.type === "integer" ? 1 : "any"}
-        min={s.minimum}
-        max={s.maximum}
+        {...numberLimits(s)}
+        placeholder={placeholder}
         value={value ?? ""}
         onChange={(e) =>
           change(e.target.value === "" ? undefined : e.target.valueAsNumber)
         }
       />
     );
-  else if (s.maxLength >= 500 || name === "note" || name === "quote")
+  else if (
+    kind === "textarea" ||
+    (!s["x-widget"] && !s.format && (name === "note" || name === "quote"))
+  )
     content = (
       <textarea
         {...props}
-        rows={3}
+        rows={s["x-rows"] ?? 3}
+        minLength={s.minLength}
+        placeholder={placeholder}
         value={value ?? ""}
         maxLength={s.maxLength}
         onChange={(e) => change(e.target.value)}
@@ -187,6 +356,24 @@ function Field({
     content = (
       <input
         {...props}
+        type={
+          {
+            uri: "url",
+            url: "url",
+            email: "email",
+            password: "password",
+            tel: "tel",
+          }[kind] || "text"
+        }
+        placeholder={
+          placeholder ||
+          (kind === "uuid" ? "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" : "")
+        }
+        pattern={
+          kind === "uuid"
+            ? "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+            : undefined
+        }
         minLength={s.minLength}
         maxLength={s.maxLength}
         value={value ?? ""}
@@ -198,7 +385,12 @@ function Field({
       {(depth > 0 || !s.properties) && label}
       {s.description && <small>{s.description}</small>}
       {content}
-      {!required && (
+      {kind === "textarea" && s.maxLength && (
+        <small className="ag-count">
+          {String(value ?? "").length} / {s.maxLength}
+        </small>
+      )}
+      {!required && s.default == null && (
         <button type="button" onClick={() => change(undefined)}>
           取消设置
         </button>

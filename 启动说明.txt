@@ -9,7 +9,7 @@
     两端必须使用同样的模式、租户和数据库配置。切换时不会自动迁移或清空历史任务。
 
 【如何对照 Web 和 Go 的推理结果】
-    两端共用 workroom_graph.py 的核心节点和同一套 LangChain 模型调用。
+    两端共用 src/lead_agent/agents/ppvvcc/graph.py 的核心节点和同一套 LangChain 模型调用。
     IS_MOCK=true 时进入 LangGraph 调试。
     选 PPVVCC Agent 走 P1～P5 全流程，包括本地档案、人工确认、模拟派单和补证。
     选 PPVVCC · 正式快照调试，选择 ppvvcc、task_review 或 gap_review 样例，

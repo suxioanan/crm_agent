@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import OperationalError
 
 from lead_agent.agent_registry import PREFIX as AGENT_PREFIX
+from lead_agent.agents.ppvvcc_v1.graph import FLOW as PP_FLOW
 from lead_agent.flow_engine import (
     Definition,
     agent_options,
@@ -26,7 +27,6 @@ from lead_agent.flow_engine import (
     validate,
 )
 from lead_agent.flow_extensions import Budget, prepare
-from lead_agent.ppvvcc import FLOW as PP_FLOW
 from lead_agent.studio_assets import install_assets, lookup, resources
 
 
@@ -544,7 +544,7 @@ def process_one(service):
                 status in ("WAITING", "COMPLETED")
                 and row["flow_id"] == AGENT_PREFIX + "ppvvcc"
             ):
-                from lead_agent import workroom_cycles
+                from lead_agent.agents.ppvvcc.nodes import cycles as workroom_cycles
 
                 db.lock_writes()
                 workroom_cycles.persist(db, row["tenant_id"], jid, payload, status)
@@ -557,7 +557,7 @@ def process_one(service):
                     return
                 raise RuntimeError("任务已过期")
             if profile_pause:
-                from lead_agent.role_profiles import observe
+                from lead_agent.agents.ppvvcc.role_profiles import observe
 
                 observe(db, row["tenant_id"], jid, payload)
             if "evaluation" in payload:
@@ -605,7 +605,7 @@ def process_one(service):
             execute_agent(service, row, payload, record, persist)
             return True
         if row["flow_id"] == PP_FLOW:
-            from lead_agent.pp_debug import execute
+            from lead_agent.agents.ppvvcc_v1.agent import execute
 
             execute(service, row, payload, record, persist)
             return True

@@ -13,12 +13,25 @@ from langgraph.types import Command
 from pydantic import ValidationError
 
 from lead_agent.agent_registry import discover
-from lead_agent.crm import CrmOutcomeUnknown, FakeCrmAdapter
-from lead_agent.graph import build_discovery_graph
+from lead_agent.agents.lead_discovery.adapters.crm import (
+    CrmOutcomeUnknown,
+    FakeCrmAdapter,
+)
+from lead_agent.agents.lead_discovery.adapters.providers import (
+    CandidateSource,
+    CrmAdapter,
+)
+from lead_agent.agents.lead_discovery.agent import (
+    CURRENT_SCHEMA_VERSION,
+    GRAPH_REGISTRY,
+)
+from lead_agent.agents.lead_discovery.graph import (
+    build_discovery_graph as build_discovery_graph,
+)
+from lead_agent.agents.lead_discovery.schemas import LeadAgentState, TaskStatus
+from lead_agent.agents.lead_discovery.workflows import snapshot
 from lead_agent.llm import ModelCallLimitExceeded, ModelOutputInvalid, ModelProvider
-from lead_agent.models import LeadAgentState, TaskStatus
 from lead_agent.observability import log_event
-from lead_agent.providers import CandidateSource, CrmAdapter
 from lead_agent.repository import (
     DEBUG_PREFIX,
     AgentRepository,
@@ -28,13 +41,7 @@ from lead_agent.repository import (
     task_lease,
 )
 from lead_agent.runs import RunObserver
-from lead_agent.workflows import snapshot
 
-# 工作流只允许通过受控代码注册，客户端不可指定任意 Python 入口。
-GRAPH_REGISTRY = {"lead_discovery": build_discovery_graph}
-
-# 服务能够读取的检查点版本，须与工作流写入的 SCHEMA_VERSION 一致。
-CURRENT_SCHEMA_VERSION = 2
 # 记录后台执行、恢复和任务处理事件的日志对象。
 worker_logger = logging.getLogger("lead_agent.worker")
 

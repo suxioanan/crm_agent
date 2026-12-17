@@ -280,7 +280,7 @@ function Configure({ node: n, flow, change, remove, graph, nodes, connect }) {
         )}
         {tab === "源码" && (
           <>
-            <h4>src/lead_agent/graph.py · 第 {n.line} 行</h4>
+            <h4>src/lead_agent/agents/lead_discovery/graph.py · 第 {n.line} 行</h4>
             <Json value={n.code} />
           </>
         )}

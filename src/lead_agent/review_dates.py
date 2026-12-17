@@ -19,7 +19,7 @@ class DateClaim(BaseModel):
 
 
 PROMPT = """
-在 dates 中逐项提取原话明确的验收和会议日期。source 必须是回复 key 或活动 id（如 E1），event 只能是“验收”或“会议”，raw 逐字复制完整日期（含原文年份），normalized 格式 YYYY-MM-DD，未说年份用 MM-DD。
+在 dates 中逐项提取原话明确的验收和会议日期。source 必须是回复 key 或活动 id（如 E1），event 只能是“验收”或“会议”，raw 逐字复制完整日期（含原文年份，省略时分），normalized 格式 YYYY-MM-DD，未说年份用 MM-DD。
 例如“2026年12月5号验收”标准化为 2026-12-05，“7月8日开会”标准化为 07-08。日和号等价。
 只引用本次答复、明确沿用的方案或匹配的活动，不使用消息时间、目标描述、推测或其他事项的日期。见面、会面、开会统一标注为“会议”。没有明确日期时 dates 返回 []。要求日期却只有“同意验收”、下周、月底、无效日历日期或冲突时不能通过。"""
 
@@ -72,6 +72,19 @@ def required(criteria):
                 break
 
 
+def claim_value(claim):
+    """输出只能保留原文精度。模型自补的年份不进入核验结论。"""
+    raw = re.search(DATE, numeric(claim["raw"]))
+    value = claim["normalized"]
+    if (
+        raw
+        and len(re.findall(r"\d+", raw[0])) == 2
+        and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+    ):
+        return value[5:]
+    return value
+
+
 def check(event, sources, claims):
     """sources 仅含已获准引用的原话。claims=None 专供离线规则与初次定档。"""
     found = {}
@@ -103,10 +116,12 @@ def check(event, sources, claims):
             return False, f"模型未提取到{event}日期，请核对原话和引用。"
         for c in relevant:
             key, raw = c["source"], c["raw"]
-            value = found.get((key, numeric(raw)))
+            # 模型有时保留“上午9点”等时分，只核对引用中唯一的日期。
+            dates = list(re.finditer(DATE, numeric(raw)))
+            value = found.get((key, dates[0][0])) if len(dates) == 1 else None
             if not value or raw not in sources[key]:
                 return False, f"{event}日期无法对应到所引用的有效客户原话。"
-            if value != c["normalized"]:
+            if value != claim_value(c):
                 return False, f"模型标准化的{event}日期与原话不符，请核对 {raw}。"
-        found = {(c["source"], numeric(c["raw"])): c["normalized"] for c in relevant}
+        found = {(c["source"], c["raw"]): claim_value(c) for c in relevant}
     return True, "、".join(f"{key} · {value}" for (key, _), value in found.items())

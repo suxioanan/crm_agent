@@ -742,7 +742,7 @@ function Inspector({
         ) : (
           <>
             <h3>{n.title}</h3>
-            <p>ppvvcc.py · 第 {n.line} 行</p>
+            <p>agents/ppvvcc_v1/graph.py · 第 {n.line} 行</p>
             <pre>{n.source}</pre>
             <details>
               <summary>查看 StateGraph 构建及条件路由</summary>
@@ -988,7 +988,7 @@ export default function PPDebug({ api, fail, back }) {
               <b>{current.title}</b>　{current.description}
               <br />
               <code>
-                ppvvcc.py · {current.id}()　输入 {current.inputs.join(" / ")}
+                agents/ppvvcc_v1/graph.py · {current.id}()　输入 {current.inputs.join(" / ")}
               </code>
             </div>
           )}

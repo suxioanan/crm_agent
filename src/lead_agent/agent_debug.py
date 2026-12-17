@@ -59,7 +59,8 @@ def check_size(value):
 
 
 def install(app, tenant):
-    from lead_agent import role_profiles, workroom_cycles
+    from lead_agent.agents.ppvvcc import role_profiles
+    from lead_agent.agents.ppvvcc.nodes import cycles as workroom_cycles
 
     workroom_cycles.install(app, tenant)
 
@@ -180,7 +181,7 @@ def install(app, tenant):
             )
         return {"id": jid}
 
-    from lead_agent import yunke_review
+    from lead_agent.agents.ppvvcc.adapters import yunke as yunke_review
 
     yunke_review.install(app, tenant, enqueue, get)
 

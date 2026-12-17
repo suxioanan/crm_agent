@@ -12,10 +12,13 @@ from uuid import uuid4
 
 from langgraph.errors import GraphInterrupt
 
-from lead_agent.diagram import NOTES
+from lead_agent.agents.lead_discovery.diagram import NOTES
+from lead_agent.agents.lead_discovery.schemas import (
+    ExtractedCandidateFacts,
+    LeadCandidate,
+)
+from lead_agent.agents.lead_discovery.workflows import EXTRA
 from lead_agent.llm import structured_prompt
-from lead_agent.models import ExtractedCandidateFacts, LeadCandidate
-from lead_agent.workflows import EXTRA
 
 # 只在当前节点执行上下文收集调用，避免并发任务之间共用一个可变列表。
 _calls: ContextVar[list | None] = ContextVar("model_calls", default=None)
@@ -149,7 +152,7 @@ class RunObserver:
     def finish(self, task_id, run_id, name, kind, start, calls, **fields):
         elapsed = round((perf_counter() - start) * 1000, 2)
         if name == "extract" and not self.provider and kind == "finish":
-            from lead_agent.graph import extraction_prompts
+            from lead_agent.agents.lead_discovery.graph import extraction_prompts
 
             previews = []
             for candidate in fields["output"].get("candidates", []):

@@ -13,13 +13,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from lead_agent.graph import rule_function
-from lead_agent.models import TargetProfile
-from lead_agent.ppvvcc import FLOW as PP_FLOW
-from lead_agent.ppvvcc import NODES as PP_NODES
-from lead_agent.repository import DEBUG_PREFIX, IdempotencyConflict, ReviewConflict
-from lead_agent.runs import events
-from lead_agent.workflows import (
+from lead_agent.agents.lead_discovery.graph import rule_function
+from lead_agent.agents.lead_discovery.schemas import TargetProfile
+from lead_agent.agents.lead_discovery.workflows import (
     EXTRA,
     Flow,
     Node,
@@ -29,6 +25,10 @@ from lead_agent.workflows import (
     save,
     snapshot,
 )
+from lead_agent.agents.ppvvcc_v1.graph import FLOW as PP_FLOW
+from lead_agent.agents.ppvvcc_v1.graph import NODES as PP_NODES
+from lead_agent.repository import DEBUG_PREFIX, IdempotencyConflict, ReviewConflict
+from lead_agent.runs import events
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -87,8 +87,8 @@ def install_workbench(app: FastAPI, tenant: str):
         return await call_next(request)
 
     from lead_agent.agent_debug import install as install_agent_debug
+    from lead_agent.agents.ppvvcc_v1.agent import install as install_ppvvcc
     from lead_agent.flow_jobs import install
-    from lead_agent.pp_debug import install as install_ppvvcc
 
     install(app, tenant)
     install_ppvvcc(app, tenant)

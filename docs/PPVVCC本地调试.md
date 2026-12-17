@@ -11,7 +11,7 @@
 - 商机快照填客户、商机名、项目周期 long、short 或 quick、阶段编码和阶段版本。主攻联系人是销售当前对接的人，不能直接推定为审批人。
 - 选取本商机 1 至 50 条有效活动。填写原话、发生时间（带时区）和来源，可附发言人、陈述类型、原始定位和版本。注明角色时区分销售、普通支持者与权力支持者，未核实就选 unknown。
 - 本地未填 UUID 时自动生成。导入已有活动时保留 UUID 与版本。若指定活动所属商机 UUID，必须与商机快照一致。已有 C1 控制结论须带评分、依据和本轮活动 UUID。
-- 编辑器中的原始 JSON 对应 COS 的推理 input 层，结构样例见 [pp_examples.json](../src/lead_agent/agents/pp_examples.json)。本地辅助字段 role 和 control 为可选扩展。
+- 编辑器中的原始 JSON 对应 COS 的推理 input 层，结构样例见 [pp_examples.json](../src/lead_agent/agents/ppvvcc/pp_examples.json)。本地辅助字段 role 和 control 为可选扩展。
 
 ## P3 联系人角色档案
 
@@ -26,7 +26,7 @@
 5. 同一商机生效要求当前版本已核实、记录创建时间不晚于分析截止时间、活动时间与分析时间均处于有效期内。有效期含起点不含终点。过期、驳回、撤销或换版后不回退使用旧授权。只有历史快照能还原旧任务，不能用今天核实的结论重写过去。变更或续期时重新填写适用时间，未填则从现在开始，不自动保留原起止。
 6. 已引用的角色在暂停期间发生变化时，恢复可能返回 409，重新分析后再处理。记录按本地工作台租户隔离。权限和角色依据由本机操作者核实，未对接 COS 实时权限或组织目录。当前版本在提交人工决定时记账，后续模型或 Worker 失败不会自动撤销该决定。
 
-[P2 与 P3 回放对照](PPVVCC-P3角色档案对比-20261216.md) · [档案代码](../src/lead_agent/role_profiles.py)
+[P2 与 P3 回放对照](PPVVCC-P3角色档案对比-20261216.md) · [档案代码](../src/lead_agent/agents/ppvvcc/role_profiles.py)
 
 ## P2 角色推断与双轨评分
 
@@ -36,7 +36,7 @@
 - 只有已核实列参与总分，待核实分仅说明角色假设成立时可能达到的档位。候选分不进入 GAP 与任务。已有已核实分时，只有高于该分的候选才展示。销售应同时核实原文含义及发言人权限。
 - 试用时粘贴[合成引荐输入](PPVVCC-P2角色复核示例.json)，无需档案目录。运行后在六维草稿的操作下拉框选“复核业务角色”，提交并继续。选择 E1，确认支持者，示例联系人 UUID 为 `20000000-0000-4000-8000-000000000002`，理由可填“已向项目组核实该联系人及本人引荐记录”。提交后看权力维度复算。另起一轮可选择驳回并写原因。真实项目须核对实际 UUID。
 - 本轮引用范围按核实结果复算，符合建档条件的决定也会保存至本地档案。主攻联系人可在暂停时人工核实后复算。旧图运行可查阅，升级后请用原始输入新建。
-- [P2 实测与限制](PPVVCC-P2真实商机对比-20261216.md) · [角色与可信度实现](../src/lead_agent/workroom_verification.py)
+- [P2 实测与限制](PPVVCC-P2真实商机对比-20261216.md) · [角色与可信度实现](../src/lead_agent/agents/ppvvcc/nodes/verification.py)
 
 ## P1 历史档案和身份映射
 
@@ -70,11 +70,11 @@ $env:PPVVCC_HISTORY_DIR = (Resolve-Path '.\docs\PPVVCC-P1示例').Path
 - 确认草稿前先看覆盖提示、前后冲突、待跟进和风险。若只有销售陈述或没有可评分事实，留空是正常结果。待跟进不自动下发任务。缺主攻联系人、角色冲突或疑似异单须修正后重新分析。
 - 升级须同时重启 API 和 Worker。旧版 V2 未结束的线程因图修订不同不能直接继续，可查看原始输入重新调试。V1 旧记录仍走旧入口。
 
-[规则实现](../src/lead_agent/workroom_rules.py) · [98 回放对比](PPVVCC-P0优化前后对比-20261216.md)
+[规则实现](../src/lead_agent/agents/ppvvcc/rules.py) · [98 回放对比](PPVVCC-P0优化前后对比-20261216.md)
 
 ## 为什么这样评分
 
-在工作台展开「查看六维评分依据」可逐档查看。评分配置在 [cos_scale.py](../src/lead_agent/cos_scale.py)，对应 SYD-EOS 下 cos-v2-web 的 ppvvcc-score-guide.ts 和 WorkroomPpvvccRadar.tsx。Go 端 workroom_inference.go 负责结果约束，实际推理交给外部端点。这里用 LangChain 和当前配置的模型按可见量表重新实现，无法保证与外部模型逐分一致。
+在工作台展开「查看六维评分依据」可逐档查看。评分配置在 [scale.py](../src/lead_agent/agents/ppvvcc/scale.py)，对应 SYD-EOS 下 cos-v2-web 的 ppvvcc-score-guide.ts 和 WorkroomPpvvccRadar.tsx。Go 端 workroom_inference.go 负责结果约束，实际推理交给外部端点。这里用 LangChain 和当前配置的模型按可见量表重新实现，无法保证与外部模型逐分一致。
 
 | 维度 | 核实的业务事实 |
 | --- | --- |
@@ -93,7 +93,7 @@ $env:PPVVCC_HISTORY_DIR = (Resolve-Path '.\docs\PPVVCC-P1示例').Path
 2. 第二轮新建调试，沿用商机 UUID。上次的清单仍有效时可选 `incremental`，只交新增或更正的活动。更正应沿用活动 UUID 并提高版本。删除活动需改回 `snapshot` 并提交剩余完整清单，包括需要保留的历史档案。缺少活动 UUID 时优先按来源和定位匹配，定位也缺失时按时间、内容和发言人等匹配，不能可靠识别改写。绑定关系须重新提供或从档案读取。
 3. 先在确认页查看变化、继承分、任务交付和 GAP 消除两项复检。确认后选择原 GAP，可继续原任务。需要换计划时选择重新反馈、修订行动计划，再确认下发。已完成任务仍需单独确认 GAP。超过 50 条或 3 万字的复检输入会提示人工选证。增量合并超过 150 条或 8 万字时需重新选择完整活动窗口。
 4. 运行页右上角“周期记录”展示最近 100 次已确认的状态变化，同一轮可有多条。接口为 GET /api/pp-cycles/{商机UUID}。打开调试定位该轮最新状态。历史分值来自本地业务库，任务仍由本地模拟。若另一线程已推进，旧线程恢复会返回 409。更早时间的回放请用独立库。
-5. [周期处理代码](../src/lead_agent/workroom_cycles.py) 在每轮分析时运行，不轮询云客。阶段、联系人、模型或代码版本变动会重算。C1 控制只在证据及环境未变时沿用，有新增材料需重新提交核实依据。活动或身份失效时重新核验，原开放项留待人工处置。周期快照包含沟通原文，请按业务库权限管控和备份。
+5. [周期处理代码](../src/lead_agent/agents/ppvvcc/nodes/cycles.py) 在每轮分析时运行，不轮询云客。阶段、联系人、模型或代码版本变动会重算。C1 控制只在证据及环境未变时沿用，有新增材料需重新提交核实依据。活动或身份失效时重新核验，原开放项留待人工处置。周期快照包含沟通原文，请按业务库权限管控和备份。
 
 ## P5 主攻核查与云客自动复检
 
@@ -120,7 +120,7 @@ $env:PPVVCC_HISTORY_DIR = (Resolve-Path '.\docs\PPVVCC-P1示例').Path
 - 来源为 wechat、wecom 或 phone，客户侧角色为 unknown，销售侧为 sales。来源定位须与首轮一致，建议带表名和原始记录号。更正使用相同定位并递增 version。同版本冲突、版本倒退、缺基线、未确认累计超过 50 条均返回 409；商机不符、角色越权或格式错误返回 422。每次投递 1 至 50 条，单次输入不超过 128 KB。
 - API 返回 202 和任务 id 表示已接收。duplicate 为 true 表示此次未重复建单。Worker 自动执行分析和开放项复检，在确认页暂停。多个批次在确认前连续到达，最新任务包含未确认消息，旧草稿不能覆盖新批次。打开工作台刷新运行列表，选择最新任务。人工确认后再选择原 GAP，任务完成和 GAP 关闭仍需分别确认。
 - 文件投递为可选方式。设置 PPVVCC_YUNKE_INBOX 为专用根目录，在其下创建租户子目录（默认 demo-tenant），重启 Worker。将同样的 JSON 用 UTF-8 写完后原子改名为唯一的 *.yunke.json。Worker 每 10 秒检查一次，通过同机配置端口的 API 投递。旁边的 *.yunke.ack 保存内容摘要及任务号，仅代表接单。原文件保留，失败时不写回执并重试。仅向可信采集服务开放目录写入权限，按需归档原文与回执。留空关闭扫描。
-- [消息入口](../src/lead_agent/yunke_review.py) 和 [跨周期复检](../src/lead_agent/workroom_cycles.py) 只写本地业务库。详见 [七笔实测](PPVVCC-P5主攻核实与自动复检-20261216.md)。
+- [消息入口](../src/lead_agent/agents/ppvvcc/adapters/yunke.py) 和 [跨周期复检](../src/lead_agent/agents/ppvvcc/nodes/cycles.py) 只写本地业务库。详见 [七笔实测](PPVVCC-P5主攻核实与自动复检-20261216.md)。
 
 ## 33 个节点怎么走
 
@@ -133,7 +133,7 @@ $env:PPVVCC_HISTORY_DIR = (Resolve-Path '.\docs\PPVVCC-P1示例').Path
 
 ## 调试边界和代码入口
 
-- [状态图](../src/lead_agent/agents/ppvvcc.py) 对照 COS 的 opportunity_workroom_state.go。[输入、Prompt 与校验](../src/lead_agent/cos_workroom.py) 对照 opportunity_workroom_command_ai.go 和 opportunity_workroom_evidence.go。
+- [共享状态图](../src/lead_agent/agents/ppvvcc/graph.py) 与 [工作台完整编排](../src/lead_agent/agents/ppvvcc/adapters/mock.py) 对照 COS 的 opportunity_workroom_state.go。[Prompt](../src/lead_agent/agents/ppvvcc/prompts.py)、[输入与校验](../src/lead_agent/agents/ppvvcc/schemas.py) 对照 opportunity_workroom_command_ai.go 和 opportunity_workroom_evidence.go。
 - 新版通过 /api/debug-agents/ppvvcc 调试。V1 旧记录沿用旧检查点，默认禁止通过旧接口新建。旧版工作流中的示范节点不参与 V2。
 - 各线程使用独立检查点，同租户同商机共享已确认的周期记录。未连接实际 COS 权限、实时商机版本或 ATL。需要人工确认当前资料有效。业务接入时须由 COS 服务端重新核验租户、可见性、阶段、周期、主攻联系人和活动版本，再执行确认、计划下发及关闭命令。本地确认不会修改生产商机。
 

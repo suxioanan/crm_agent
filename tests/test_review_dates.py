@@ -39,7 +39,7 @@ def test_p2(raw, iso):
         ("2026年12月5号开会，月底验收", [claim()]),
         ("2026年2月29号验收", [claim("2026年2月29号", "2026-02-28")]),
         ("2026年12月5号验收", [claim(normalized="2026-12-06")]),
-        ("12月5号验收", [claim(raw="12月5号")]),
+        ("12月5号验收", [claim("12月5号", "2026-12-06")]),
         ("同意验收", [claim()]),
         ("同意验收，日期下周定", []),
         ("2026年12月5号验收", [claim(source="E2")]),
@@ -54,7 +54,10 @@ def test_no_false_pass(text, dates):
 
 def test_meeting_and_acceptance():
     sources = {"E1": "12月17日上午9点与你见面，12月20日验收"}
-    claims = [claim("12月17日", "12-17", event="会议"), claim("12月20日", "12-20")]
+    claims = [
+        claim("12月17日上午9点", "12-17", event="会议"),
+        claim("12月20日", "12-20"),
+    ]
     assert review_dates.check("会议", sources, claims)[0]
     assert review_dates.check("验收", sources, claims)[0]
     assert not list(review_dates.required("确认验收日期或提交验收单"))
@@ -103,3 +106,10 @@ def test_v2_guard(kind, bad):
     else:
         assert out["outcome"] == "needs_evidence"
         assert any("验收日期" in item for item in out["missing"])
+
+
+def test_inferred_year_is_discarded():
+    item = claim("12月30日", "2025-12-30")
+    ok, detail = review_dates.check("验收", {"E1": "12月30日验收"}, [item])
+    assert ok and detail == "E1 · 12-30"
+    assert review_dates.claim_value(item) == "12-30"

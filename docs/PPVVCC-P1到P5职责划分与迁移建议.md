@@ -1,6 +1,6 @@
 # PPVVCC Agent 从 P1 到 P5 的职责划分与迁移建议
 
-本次按 V4 目标架构审阅 [PPVVCC V2 的 WorkroomAgent](../src/lead_agent/agents/ppvvcc.py) 及其依赖。下文描述建议边界，现有实现仍可用于本地回放。旧版 src/lead_agent/ppvvcc.py 不在本清单内。
+本次按 V4 目标架构审阅 [PPVVCC V2 的 WorkroomAgent](../src/lead_agent/agents/ppvvcc/agent.py) 及其依赖。下文描述建议边界，现有实现仍可用于本地回放。旧版 src/lead_agent/agents/ppvvcc_v1/graph.py 不在本清单内。
 
 **建议把 Python 的生产交付物限定为可复核的分析提案和执行回执。** 业务系统提供获准使用的证据和上一轮正式状态。即使清空 Python 的实验数据，销售也应能在 COS 找回最新确认分、主 GAP 和计划，在 ATL 找回任务与验收记录。
 
@@ -18,11 +18,11 @@
 
 | 阶段 | Python 生产执行器保留 | 迁出或复用现有能力 | 代码切分点 |
 |---|---|---|---|
-| P1 证据补全和身份映射 | 对已授权快照排序、分批、上下文裁剪、短编号映射、转述与原话区分。报告送模覆盖和截断原因。 | DATA 维护来源键、原件及修订。Knowledge 按员工、账号、日期和对象补历史、去重、做身份匹配与全量覆盖审计。COS 确认账号对应的商机联系人。 | [workroom_memory.py](../src/lead_agent/workroom_memory.py) 的 prepare 是本地文件入口，merge 和 resolve 拆开。Python 保留 [cos_workroom.py](../src/lead_agent/cos_workroom.py) 的 alias_payload、references 以及快照内校验。 |
-| P2 角色与评分 | trust、signals、infer_roles、dual 以及 timeline、grade、score。根据角色和行为给出分档、候选分、缺证原因与引用。 | COS 管理角色核实、量表发布版本、正式分和人工修正。Knowledge 验证活动归属、版本与可见性。 | [workroom_verification.py](../src/lead_agent/workroom_verification.py)、[workroom_rules.py](../src/lead_agent/workroom_rules.py)、[cos_scale.py](../src/lead_agent/cos_scale.py)。保留一套定档计算，避免 Go 再写一套关键词评分。 |
-| P3 角色档案 | 根据经授权的历史角色摘要评估是否适用于本轮，输出角色建议、原文和冲突点。 | COS 持有联系人档案、有效期、确认、驳回、撤销及变更审计。跨项目仅传有权限的候选提示，同客户不等于同项目授权。 | [role_profiles.py](../src/lead_agent/role_profiles.py) 中 proposed 可保留提案生成，reuse 只消费摘要。heads、snapshot、append、observe、before_resume、管理接口交给 COS 或本地模拟适配器。 |
-| P4 历史评分与跨周期跟踪 | 判断旧依据是否仍支持评分，关联历史 GAP 候选，生成计划建议，分别判断任务条件和 GAP 条件。 | Knowledge 计算新增、更正、移出清单。COS 维护已确认基线、GAP ID、主次、计划版本及下发。ATL 持有任务号、反馈、验收。 | [workroom_cycles.py](../src/lead_agent/workroom_cycles.py) 保留 inherit 的证据判断、same_gap 的候选匹配、evaluate、revalidate。拆出 prepare、check、persist、commit_gaps、tracking、resume_gap 的正式读写和流转逻辑。 |
-| P5 主攻核实、评分补强、消息触发 | 识别角色不确定、缺失和冲突，提示补什么材料。保留 observed_issue、operational_need 及复检推理。 | COS 认定主攻关系并管理生效日期。DATA 接收来源变更，Knowledge 持久化消费进度、合并短时间增量、按受影响商机触发。Python 仅对分析请求去重。 | [yunke_review.py](../src/lead_agent/yunke_review.py) 的 receive、merge、Inbox.poll 保留为本地回放工具。生产不再由 Python 扫描云客目录。 |
+| P1 证据补全和身份映射 | 对已授权快照排序、分批、上下文裁剪、短编号映射、转述与原话区分。报告送模覆盖和截断原因。 | DATA 维护来源键、原件及修订。Knowledge 按员工、账号、日期和对象补历史、去重、做身份匹配与全量覆盖审计。COS 确认账号对应的商机联系人。 | [workroom_memory.py](../src/lead_agent/agents/ppvvcc/nodes/memory.py) 的 prepare 是本地文件入口，merge 和 resolve 拆开。Python 保留 [cos_workroom.py](../src/lead_agent/agents/ppvvcc/schemas.py) 的 alias_payload、references 以及快照内校验。 |
+| P2 角色与评分 | trust、signals、infer_roles、dual 以及 timeline、grade、score。根据角色和行为给出分档、候选分、缺证原因与引用。 | COS 管理角色核实、量表发布版本、正式分和人工修正。Knowledge 验证活动归属、版本与可见性。 | [workroom_verification.py](../src/lead_agent/agents/ppvvcc/nodes/verification.py)、[workroom_rules.py](../src/lead_agent/agents/ppvvcc/rules.py)、[cos_scale.py](../src/lead_agent/agents/ppvvcc/scale.py)。保留一套定档计算，避免 Go 再写一套关键词评分。 |
+| P3 角色档案 | 根据经授权的历史角色摘要评估是否适用于本轮，输出角色建议、原文和冲突点。 | COS 持有联系人档案、有效期、确认、驳回、撤销及变更审计。跨项目仅传有权限的候选提示，同客户不等于同项目授权。 | [role_profiles.py](../src/lead_agent/agents/ppvvcc/role_profiles.py) 中 proposed 可保留提案生成，reuse 只消费摘要。heads、snapshot、append、observe、before_resume、管理接口交给 COS 或本地模拟适配器。 |
+| P4 历史评分与跨周期跟踪 | 判断旧依据是否仍支持评分，关联历史 GAP 候选，生成计划建议，分别判断任务条件和 GAP 条件。 | Knowledge 计算新增、更正、移出清单。COS 维护已确认基线、GAP ID、主次、计划版本及下发。ATL 持有任务号、反馈、验收。 | [workroom_cycles.py](../src/lead_agent/agents/ppvvcc/nodes/cycles.py) 保留 inherit 的证据判断、same_gap 的候选匹配、evaluate、revalidate。拆出 prepare、check、persist、commit_gaps、tracking、resume_gap 的正式读写和流转逻辑。 |
+| P5 主攻核实、评分补强、消息触发 | 识别角色不确定、缺失和冲突，提示补什么材料。保留 observed_issue、operational_need 及复检推理。 | COS 认定主攻关系并管理生效日期。DATA 接收来源变更，Knowledge 持久化消费进度、合并短时间增量、按受影响商机触发。Python 仅对分析请求去重。 | [yunke_review.py](../src/lead_agent/agents/ppvvcc/adapters/yunke.py) 的 receive、merge、Inbox.poll 保留为本地回放工具。生产不再由 Python 扫描云客目录。 |
 
 ### 评分与角色的三个例外
 

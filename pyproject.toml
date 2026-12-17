@@ -48,5 +48,5 @@ testpaths = ["tests"]
 addopts = "-q"
 
 [tool.setuptools.package-data]
-"lead_agent.agents" = ["*.json"]
+"lead_agent.agents.ppvvcc" = ["*.json"]
 "lead_agent.migrations" = ["script.py.mako"]

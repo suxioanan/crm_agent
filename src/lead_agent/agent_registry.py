@@ -18,6 +18,18 @@ PREFIX = "agent:"
 RESERVED = {"lead_discovery", "ppvvcc_v1"}
 
 
+# 2026-12-17 仅拆包。对已经逐项比对过的完整指纹保留旧版本号，
+# 使在途任务、检查点和跨周期基线继续有效。后续源码变动仍会生成新版本。
+_PACKAGE_MOVE = {
+    # ppvvcc
+    "4ae67104702b2ba0d74b362660298fa57f993ea97adca7504256f1405ca9e8e5": "5b8d67fbf2f5d23d9546b1bc142a759a60bd89ad87b0923a97a21f802dd448f0",
+    # ppvvcc_replay
+    "92329fe9a3cd754c5792f28e54c606a1393ca70084b09408b90487239ac004d3": "93a8f85402c58bebd998257b217d8eda7620f6d98423ae2e5d586cbfee11dfcd",
+    # quote_review
+    "0f3f767ca137c0e95a0071464d623327330a94b6f03250f07f3ead2faa167918": "42353e0494a73857ad806f260e48605382fef2bf1c4df8ad8a50b77a51d53734",
+}
+
+
 class BaseAgent:
     """每次执行创建新实例。构图必须无副作用，运行状态放在 LangGraph State 中。"""
 
@@ -194,9 +206,8 @@ def describe(cls):
         sort_keys=True,
         allow_nan=False,
     )
-    return Definition(
-        cls, meta, graph, hashlib.sha256(fingerprint.encode()).hexdigest()
-    )
+    digest = hashlib.sha256(fingerprint.encode()).hexdigest()
+    return Definition(cls, meta, graph, _PACKAGE_MOVE.get(digest, digest))
 
 
 def discover(package="lead_agent.agents"):
