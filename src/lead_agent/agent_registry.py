@@ -207,6 +207,18 @@ def describe(cls):
         allow_nan=False,
     )
     digest = hashlib.sha256(fingerprint.encode()).hexdigest()
+    # 文案不影响执行语义，单独装配以兼容在途检查点。
+    module = inspect.getmodule(cls)
+    package = getattr(module, "__package__", None)
+    labels = getattr(importlib.import_module(package), "BRANCH_LABELS", {}) if package else {}
+    for edge in graph["edges"]:
+        if not edge["conditional"]:
+            continue
+        start, end = edge["source"], edge["target"]
+        node_labels = (diagram.nodes[start].metadata or {}).get("branch_labels", {})
+        label = node_labels.get(end) or labels.get(start, {}).get(end)
+        target_title = (diagram.nodes[end].metadata or {}).get("title", end)
+        edge["label"] = str(label or edge["label"] or target_title)
     return Definition(cls, meta, graph, _PACKAGE_MOVE.get(digest, digest))
 
 

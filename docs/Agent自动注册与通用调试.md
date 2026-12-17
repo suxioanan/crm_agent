@@ -4,10 +4,11 @@
 
 ## 业务包和代码入口
 
-每个业务包在 `src/lead_agent/agents/` 下独立维护。调试列表有 4 个入口，历史记录另保留 V1 兼容入口。
+每个业务包在 `src/lead_agent/agents/` 下独立维护。调试列表有 5 个入口，历史记录另保留 V1 兼容入口。
 
 | 业务包 | 入口 | 流程定义 | 维护范围 |
 |---|---|---|---|
+| customer_demand | [注册](../src/lead_agent/agents/customer_demand/agent.py) | [需求分析图](../src/lead_agent/agents/customer_demand/graph.py) | 提取需求、核对证据、生成跟进建议与人工复核，详见[浏览器实测](客户需求分析Agent-浏览器实测-20261217.md) |
 | ppvvcc | [注册及恢复校验](../src/lead_agent/agents/ppvvcc/agent.py) | [共享图](../src/lead_agent/agents/ppvvcc/graph.py) | 33 节点工作台及正式推理共用的业务逻辑 |
 | ppvvcc_replay | [注册](../src/lead_agent/agents/ppvvcc_replay/agent.py) | [快照图](../src/lead_agent/agents/ppvvcc_replay/graph.py) | 单次请求、样例与结果契约，直接使用 PPVVCC 正式适配器 |
 | quote_review | [注册](../src/lead_agent/agents/quote_review/agent.py) | [报价图](../src/lead_agent/agents/quote_review/graph.py) | 适合参考的简短示例，含条件边、模型调用与人工复核 |
@@ -194,3 +195,19 @@ def collect(state):
 ```
 
 自动化测试覆盖临时模块发现、重复编码、离线 LangChain 回调、图分支、租户隔离、版本校验、重复提交、人工中断和跨实例恢复。
+
+
+## 如何给条件虚线标注业务条件
+
+在 Agent 包的 `__init__.py` 中声明起点、终点与文案。下面的键是节点 ID，例如 `generate_advice`，与路由返回值 `advice` 有区别。
+
+```python
+BRANCH_LABELS = {
+    "check_demand": {"generate_advice": "有需求", "ignore": "无需求"},
+    "human_review": {"finish": "确认", "reject": "驳回"},
+}
+```
+
+也可以在 Python 构图时给起点的 `metadata` 添加 `"branch_labels": {"generate_advice": "有需求", "ignore": "无需求"}`，保留已有的 title 和 order。节点配置优先于包配置。两处均未配置时，取 LangGraph 返回的边标签，缺失时取目标节点名称。建议用简短文案，避免密集分支互相遮挡。
+
+实际分支仍由 `add_conditional_edges` 决定。重启 API 和 Worker，刷新工作台。未经过的条件显示紫色虚线，经过后变成绿色实线并保留条件文字。只调整包级文案不影响现有调试任务的执行指纹。

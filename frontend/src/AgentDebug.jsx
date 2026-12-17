@@ -37,41 +37,106 @@ function Json({ data }) {
 }
 
 // 按 Agent 声明的节点顺序折行，跨行回路沿画布外侧返回。
-function OrderedEdge({ data, style, markerEnd }) {
-  const { a, b, index } = data;
+function orderedPath(a, b, index, conditional) {
   const x = a.x + 107,
     y = a.y + 49,
     X = b.x + 107,
     Y = b.y + 49;
-  let path;
-  if (a === b) path = "M" + (x + 55) + " " + (y - 49) + " v-23 h-110 v23";
-  else if (y === Y && Math.abs(x - X) < 300 && b.i > a.i) {
-    const sign = Math.sign(X - x);
-    path = "M" + (x + 107 * sign) + " " + y + " H" + (X - 107 * sign);
-  } else if (x === X && Y > y && Y - y < 180)
-    path = "M" + x + " " + (y + 49) + " V" + (Y - 49);
-  else {
-    const side = index % 2 === 0 ? -1 : 1,
-      lane = side === 1 ? 812 + (index % 4) * 8 : -34 - (index % 4) * 8;
-    const dy = y + (Y >= y ? 1 : -1) * (61 + (index % 3) * 6),
-      dy2 = Y + (Y >= y ? -1 : 1) * (61 + (index % 3) * 6);
-    path =
-      "M" +
-      (x + side * 34) +
-      " " +
-      (y + (Y >= y ? 49 : -49)) +
-      " V" +
-      dy +
-      " H" +
-      lane +
-      " V" +
-      dy2 +
-      " H" +
-      (X + side * 34) +
-      " V" +
-      (Y + (Y >= y ? -49 : 49));
+  if (a === b)
+    return [
+      [x + 55, y - 49],
+      [x + 55, y - 74],
+      [x - 55, y - 74],
+      [x - 55, y - 49],
+    ];
+  if (y === Y && Math.abs(x - X) < 320 && (b.i > a.i || !conditional)) {
+    const dir = Math.sign(X - x);
+    return [
+      [x + 107 * dir, y],
+      [X - 107 * dir, Y],
+    ];
   }
-  return <BaseEdge path={path} style={style} markerEnd={markerEnd} />;
+  if (Y > y && Y - y < 200) {
+    if (x === X)
+      return [
+        [x, y + 49],
+        [X, Y - 49],
+      ];
+    const offset = Math.sign(X - x) * (conditional ? 60 : 32),
+      mid = (y + Y) / 2 + (conditional ? 0 : 23);
+    return [
+      [x + offset, y + 49],
+      [x + offset, mid],
+      [X - offset, mid],
+      [X - offset, Y - 49],
+    ];
+  }
+  const side = index % 2 === 0 ? -1 : 1;
+  const lane = side === 1 ? 854 + (index % 4) * 8 : -34 - (index % 4) * 8;
+  const dir = Y >= y ? 1 : -1,
+    gap = dir * (conditional ? 72 + (index % 3) * 12 : 64);
+  return [
+    [x + side * 34, y + dir * 49],
+    [x + side * 34, y + gap],
+    [lane, y + gap],
+    [lane, Y - gap],
+    [X + side * 34, Y - gap],
+    [X + side * 34, Y - dir * 49],
+  ];
+}
+
+// 优先在线段中间标注，密集回路沿线寻找不遮挡节点和其他标签的位置。
+function placeLabel(points, label, occupied) {
+  const w = Array.from(label).reduce(
+    (sum, c) => sum + (c.charCodeAt(0) > 127 ? 14 : 9),
+    14,
+  );
+  const candidates = [];
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i - 1],
+      [X, Y] = points[i];
+    const length = Math.hypot(X - x, Y - y);
+    if (!length) continue;
+    for (const t of [0.5, 0.3, 0.7, 0.15, 0.85, 0.08, 0.92]) {
+      const cx = x + (X - x) * t,
+        cy = y + (Y - y) * t;
+      const box = { x: cx - w / 2, y: cy - 13, w, h: 26 };
+      const overlap = occupied.some(
+        (r) =>
+          box.x < r.x + r.w + 4 &&
+          box.x + w + 4 > r.x &&
+          box.y < r.y + r.h + 3 &&
+          box.y + 29 > r.y,
+      );
+      const fits = length * Math.min(t, 1 - t) * 2 >= (x === X ? 48 : w + 4);
+      candidates.push({
+        cx,
+        cy,
+        box,
+        rank:
+          (overlap ? 100 : 0) + (fits ? 0 : 10) + Math.abs(t - 0.5) + i / 100,
+      });
+    }
+  }
+  const best = candidates.sort((a, b) => a.rank - b.rank)[0];
+  occupied.push(best.box);
+  return { labelX: best.cx, labelY: best.cy };
+}
+
+function OrderedEdge({ data, style, markerEnd, ...props }) {
+  return (
+    <BaseEdge
+      path={data.path}
+      style={style}
+      markerEnd={markerEnd}
+      label={props.label}
+      labelStyle={props.labelStyle}
+      {...data.position}
+      labelBgPadding={props.labelBgPadding}
+      labelBgStyle={props.labelBgStyle}
+      labelBgBorderRadius={5}
+    />
+  );
 }
 const edgeTypes = { ordered: OrderedEdge };
 function MapView({ graph, trace, waiting, pick, current, finished }) {
@@ -101,7 +166,7 @@ function MapView({ graph, trace, waiting, pick, current, finished }) {
     graph.nodes.map((n) => {
       const row = Math.floor(n.order / 3),
         column = row % 2 === 0 ? n.order % 3 : 2 - (n.order % 3);
-      return [n.id, { x: column * 280, y: row * 158, i: n.order }];
+      return [n.id, { x: column * 304, y: row * 176, i: n.order }];
     }),
   );
   const nodes = graph.nodes.map((n) => {
@@ -144,6 +209,11 @@ function MapView({ graph, trace, waiting, pick, current, finished }) {
       },
     };
   });
+  const occupied = Array.from(positions.values(), (p) => ({
+    ...p,
+    w: 214,
+    h: 98,
+  }));
   const edges = graph.edges
     .filter((e) => e.source !== "__start__" && e.target !== "__end__")
     .map((e, i) => {
@@ -156,16 +226,35 @@ function MapView({ graph, trace, waiting, pick, current, finished }) {
             waiting.some((w) => j === trace.length - 1 && w.node === e.target)),
       );
       const color = hit ? "#078273" : e.conditional ? "#8354b0" : "#869eb6";
+      const points =
+        ordered &&
+        orderedPath(
+          positions.get(e.source),
+          positions.get(e.target),
+          i,
+          e.conditional,
+        );
+      const label = e.conditional ? e.label : undefined;
       return {
         id: "e" + i,
+        zIndex: label ? 1 : 0,
         source: e.source,
         target: e.target,
         type: ordered ? "ordered" : "smoothstep",
         data: ordered
-          ? { a: positions.get(e.source), b: positions.get(e.target), index: i }
+          ? {
+              path: "M" + points.map(([x, y]) => x + " " + y).join(" L"),
+              position: label ? placeLabel(points, label, occupied) : undefined,
+            }
           : undefined,
-        label: e.label,
-        labelStyle: { fill: color, fontSize: 13 },
+        label,
+        labelStyle: { fill: color, fontSize: 14, fontWeight: 600 },
+        labelBgStyle: {
+          fill: hit ? "#e5faf5" : "#faf6ff",
+          stroke: hit ? "#8bdacb" : "#dcc7f6",
+        },
+        labelBgPadding: [5, 3],
+        labelBgBorderRadius: 5,
         style: {
           stroke: color,
           strokeWidth: 2,
